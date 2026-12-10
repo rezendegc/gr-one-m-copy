@@ -551,7 +551,7 @@ function noteDeposit(n) { if (NET.mode === 'client') NET.depBatch += n; else V.d
 const cleanName = s => String(s || '').replace(/[\u0000-\u001f]/g, '').slice(0, 16) || 'Player';
 const cleanColor = c => /^#[0-9a-f]{6}$/i.test(c) ? c : '#ffc83d';
 const num = (x, lo, hi) => { x = +x; return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : lo; };
-function myState() { return { name: G.name, color: G.color, p: [+pos.x.toFixed(2), 0, +pos.z.toFixed(2)], ry: +yaw.toFixed(2), f: G.floor, dep: G.deposited, money: G.money }; }
+function myState() { return { name: G.name, color: G.color, p: [+pos.x.toFixed(2), 0, +pos.z.toFixed(2)], ry: +yaw.toFixed(2), f: G.floor, dep: G.deposited, money: G.money, earned: G.earned }; }
 
 function peerOpts() { return { config: { iceServers: NET.ice || ICE }, debug: 1 }; }
 async function hostRoom(pw) { const r = await getIce(); NET.ice = r.ice; NET.relay = r.relay; return hostRoomTry(pw, 0); }
@@ -584,7 +584,7 @@ function onHostData(c, d) {
   const P = NET.players[c.peer]; if (!P) return;
   if (d.t === 'ping') { c.send({ t: 'pong', s: d.s }); return; }
   if (d.t === 'pong') { P.rtt = Math.round(performance.now() - num(d.s, 0, 1e12)); return; }
-  if (d.t === 'st') { P.p = [num(d.p?.[0], -30, 30), 0, num(d.p?.[2], -30, 30)]; P.ry = num(d.ry, -1e4, 1e4); pushSnap(P, P.p[0], P.p[2], P.ry); P.f = num(d.f, 0, 4) | 0; P.dep = num(d.dep, 0, 1e7); P.money = num(d.money, 0, 1e30); }
+  if (d.t === 'st') { P.p = [num(d.p?.[0], -30, 30), 0, num(d.p?.[2], -30, 30)]; P.ry = num(d.ry, -1e4, 1e4); pushSnap(P, P.p[0], P.p[2], P.ry); P.f = num(d.f, 0, 4) | 0; P.dep = num(d.dep, 0, 1e7); P.money = num(d.money, 0, 1e30); P.earned = num(d.earned, 0, 1e30); }
   else if (d.t === 'take') { const f = num(d.f, 0, 4) | 0; V.rem[f] = Math.max(0, V.rem[f] - (num(d.n, 0, 1e7) | 0)); NET.acks[c.peer] = num(d.seq, 0, 1e12); }
   else if (d.t === 'dep') V.dep = Math.min(TOTAL_COINS, V.dep + (num(d.n, 0, 1e7) | 0));
   else if (d.t === 'chat') broadcastChat(P.name, P.color, String(d.m || '').slice(0, 200));
@@ -618,7 +618,7 @@ function onClientData(d) {
   if (d.t === 'v') { const prevRound = V.round; applyVault(d); NET.pend = NET.pend.filter(p => p.seq > d.ack); if (V.round !== prevRound) { won = false; toast('The host refilled the vault!'); } }
   else if (d.t === 'pl') {
     NET.team = num(d.n, 1, 16) | 0; const seen = new Set();
-    for (const p of d.pl || []) { if (p.id === NET.id) continue; seen.add(p.id); const prev = NET.players[p.id]; const np = NET.players[p.id] = { buf: prev?.buf, rtt: num(p.rtt, 0, 1e5), link: p.link === 'relay' ? 'relay' : p.link === 'direct' ? 'direct' : '', name: cleanName(p.name), color: cleanColor(p.color), p: [num(p.p?.[0], -30, 30), 0, num(p.p?.[2], -30, 30)], ry: num(p.ry, -1e4, 1e4), f: num(p.f, 0, 4) | 0, dep: num(p.dep, 0, 1e7), money: num(p.money, 0, 1e30) }; pushSnap(np, np.p[0], np.p[2], np.ry); }
+    for (const p of d.pl || []) { if (p.id === NET.id) continue; seen.add(p.id); const prev = NET.players[p.id]; const np = NET.players[p.id] = { buf: prev?.buf, rtt: num(p.rtt, 0, 1e5), link: p.link === 'relay' ? 'relay' : p.link === 'direct' ? 'direct' : '', name: cleanName(p.name), color: cleanColor(p.color), p: [num(p.p?.[0], -30, 30), 0, num(p.p?.[2], -30, 30)], ry: num(p.ry, -1e4, 1e4), f: num(p.f, 0, 4) | 0, dep: num(p.dep, 0, 1e7), money: num(p.money, 0, 1e30), earned: num(p.earned, 0, 1e30) }; pushSnap(np, np.p[0], np.p[2], np.ry); }
     for (const id of Object.keys(NET.players)) if (!seen.has(id)) { delete NET.players[id]; dropAvatar(id); }
   }
   else if (d.t === 'chat') addChat(d.name ? cleanName(d.name) : '', cleanColor(d.color), String(d.m || '').slice(0, 200));
@@ -633,7 +633,7 @@ function netTick() {
     NET.host.send({ t: 'st', ...myState() });
     if (++vT % 20 === 0) { NET.host.send({ t: 'ping', s: performance.now() }); linkType(NET.host.peerConnection).then(l => NET.link = l); }
   } else if (NET.mode === 'host') {
-    const pl = [{ id: 'host', ...myState(), rtt: 0, link: 'host' }, ...Object.entries(NET.players).map(([id, p]) => ({ id, name: p.name, color: p.color, p: p.p, ry: p.ry, f: p.f, dep: p.dep, money: p.money, rtt: p.rtt || 0, link: p.link || '' }))];
+    const pl = [{ id: 'host', ...myState(), rtt: 0, link: 'host' }, ...Object.entries(NET.players).map(([id, p]) => ({ id, name: p.name, color: p.color, p: p.p, ry: p.ry, f: p.f, dep: p.dep, money: p.money, earned: p.earned || 0, rtt: p.rtt || 0, link: p.link || '' }))];
     NET.team = 1 + NET.conns.size;
     broadcast({ t: 'pl', pl, n: NET.team });
     if (vT % 20 === 0) for (const [id, c] of NET.conns) if (c.open) { c.send({ t: 'ping', s: performance.now() }); linkType(c.peerConnection).then(l => { if (NET.players[id]) NET.players[id].link = l; }); }
@@ -885,9 +885,9 @@ function hud() {
   $('flist').innerHTML = FLOORS.map((F, i) => `<span class="${i === G.floor ? 'cur' : ''}">${i + 1}. ${F.name.split('· ')[1]}${i >= openCount() ? ' (locked)' : ''}</span><span class="${i === G.floor ? 'cur' : ''}">${fint(viewRem(i))}</span>`).join('');
   const pl = $('plist'); pl.textContent = '';
   if (NET.mode !== 'solo') {
-    const rows = [{ name: G.name + ' (you)', color: G.color, dep: G.deposited, f: G.floor }, ...Object.values(NET.players)];
-    rows.sort((a, b) => b.dep - a.dep).forEach(p => { const r = document.createElement('div'), l = document.createElement('span'), dot = document.createElement('span'), x = document.createElement('span');
-      dot.className = 'd'; dot.style.background = p.color; l.append(dot, document.createTextNode(`${p.name} · F${p.f + 1}` + (p.link === 'host' ? ' · host' : p.rtt ? ` · ${p.rtt}ms${p.link === 'relay' ? ' relay' : ''}` : ''))); x.textContent = fmt(p.dep) + ' banked'; r.append(l, x); pl.append(r); });
+    const rows = [{ name: G.name + ' (you)', color: G.color, dep: G.deposited, earned: G.earned, f: G.floor, link: 'me' }, ...Object.values(NET.players)];
+    rows.sort((a, b) => (b.earned || 0) - (a.earned || 0)).forEach((p, i) => { const r = document.createElement('div'), l = document.createElement('span'), dot = document.createElement('span'), x = document.createElement('span');
+      dot.className = 'd'; dot.style.background = p.color; l.append(dot, document.createTextNode(`${i + 1}. ${p.name} · F${p.f + 1}` + (p.link === 'host' ? ' · host' : p.rtt ? ` · ${p.rtt}ms${p.link === 'relay' ? ' relay' : ''}` : ''))); x.textContent = '$' + fmt(p.earned || 0); x.title = fint(p.dep) + ' coins banked'; r.append(l, x); pl.append(r); });
   }
   const pw = weight(G.pocket); $('ptxt').textContent = `${fint(count(G.pocket))} coins · ${fmt(pw)} / ${fmt(S.cap)} weight`; $('pbar').style.width = Math.min(100, pw / S.cap * 100) + '%';
   $('hopwrap').classList.toggle('hidden', !S.hopperCap);
