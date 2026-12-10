@@ -166,6 +166,7 @@ input.t:focus{outline:2px solid var(--gold);outline-offset:1px}
       <kbd>E</kbd><span>Elevator (on the platform)</span>
       <kbd>T / Enter</kbd><span>Chat</span>
       <kbd>M</kbd><span>Mute sounds</span>
+      <kbd>G</kbd><span>Low graphics (if the game stutters)</span>
     </div>
     <div class="row"><button class="btn" id="bresume">Click to play</button></div>
     <div class="row"><button class="btn ghost" id="bleave">Leave to menu</button></div>
@@ -369,7 +370,9 @@ function chime() {
 // ======== RENDERER / SCENE ========
 const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+let lowGfx = false; try { lowGfx = localStorage.getItem('mcv-lowgfx') === '1'; } catch {}
+function applyGfx() { renderer.setPixelRatio(lowGfx ? Math.min(devicePixelRatio, 1) * .6 : Math.min(devicePixelRatio, 1.5)); }
+applyGfx();
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 const scene = new THREE.Scene();
@@ -514,7 +517,23 @@ function avatar(id, p) {
 function dropAvatar(id) { const a = avatars[id]; if (!a) return; scene.remove(a.g); delete avatars[id]; }
 
 // ======== NETWORK ========
-const NET = { mode: 'solo', peer: null, conns: new Map(), host: null, id: 'me', code: '', pw: '', players: {}, team: 1, acks: {}, pend: [], batch: [0, 0, 0, 0, 0], depBatch: 0, seq: 0 };
+const SNAP_DELAY = 150;
+function pushSnap(P, x, z, ry) { (P.buf ||= []).push({ t: performance.now(), x, z, ry }); if (P.buf.length > 20) P.buf.shift(); }
+function sampleSnap(buf, t) {
+  if (!buf || !buf.length) return null;
+  while (buf.length >= 2 && buf[1].t <= t) buf.shift();
+  const a = buf[0], b = buf[1]; if (!b || t <= a.t) return a;
+  const k = (t - a.t) / (b.t - a.t); let dr = b.ry - a.ry; dr = Math.atan2(Math.sin(dr), Math.cos(dr));
+  return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, ry: a.ry + dr * k };
+}
+async function linkType(pc) {
+  try { const st = await pc.getStats(); let pair = null;
+    st.forEach(r => { if (r.type === 'transport' && r.selectedCandidatePairId) pair = st.get(r.selectedCandidatePairId); });
+    if (!pair) st.forEach(r => { if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') pair = r; });
+    if (!pair) return ''; const l = st.get(pair.localCandidateId), rm = st.get(pair.remoteCandidateId);
+    return l?.candidateType === 'relay' || rm?.candidateType === 'relay' ? 'relay' : 'direct'; } catch { return ''; }
+}
+const NET = { rtt: 0, link: '', mode: 'solo', peer: null, conns: new Map(), host: null, id: 'me', code: '', pw: '', players: {}, team: 1, acks: {}, pend: [], batch: [0, 0, 0, 0, 0], depBatch: 0, seq: 0 };
 function code5() { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s = ''; const r = crypto.getRandomValues(new Uint32Array(5)); for (const x of r) s += A[x % A.length]; return s; }
 function viewRem(f) {
   let r = V.rem[f];
@@ -557,7 +576,9 @@ function onHostData(c, d) {
     return;
   }
   const P = NET.players[c.peer]; if (!P) return;
-  if (d.t === 'st') { P.p = [num(d.p?.[0], -30, 30), 0, num(d.p?.[2], -30, 30)]; P.ry = num(d.ry, -1e4, 1e4); P.f = num(d.f, 0, 4) | 0; P.dep = num(d.dep, 0, 1e7); P.money = num(d.money, 0, 1e30); }
+  if (d.t === 'ping') { c.send({ t: 'pong', s: d.s }); return; }
+  if (d.t === 'pong') { P.rtt = Math.round(performance.now() - num(d.s, 0, 1e12)); return; }
+  if (d.t === 'st') { P.p = [num(d.p?.[0], -30, 30), 0, num(d.p?.[2], -30, 30)]; P.ry = num(d.ry, -1e4, 1e4); pushSnap(P, P.p[0], P.p[2], P.ry); P.f = num(d.f, 0, 4) | 0; P.dep = num(d.dep, 0, 1e7); P.money = num(d.money, 0, 1e30); }
   else if (d.t === 'take') { const f = num(d.f, 0, 4) | 0; V.rem[f] = Math.max(0, V.rem[f] - (num(d.n, 0, 1e7) | 0)); NET.acks[c.peer] = num(d.seq, 0, 1e12); }
   else if (d.t === 'dep') V.dep = Math.min(TOTAL_COINS, V.dep + (num(d.n, 0, 1e7) | 0));
   else if (d.t === 'chat') broadcastChat(P.name, P.color, String(d.m || '').slice(0, 200));
@@ -591,10 +612,12 @@ function onClientData(d) {
   if (d.t === 'v') { const prevRound = V.round; applyVault(d); NET.pend = NET.pend.filter(p => p.seq > d.ack); if (V.round !== prevRound) { won = false; toast('The host refilled the vault!'); } }
   else if (d.t === 'pl') {
     NET.team = num(d.n, 1, 16) | 0; const seen = new Set();
-    for (const p of d.pl || []) { if (p.id === NET.id) continue; seen.add(p.id); NET.players[p.id] = { name: cleanName(p.name), color: cleanColor(p.color), p: [num(p.p?.[0], -30, 30), 0, num(p.p?.[2], -30, 30)], ry: num(p.ry, -1e4, 1e4), f: num(p.f, 0, 4) | 0, dep: num(p.dep, 0, 1e7), money: num(p.money, 0, 1e30) }; }
+    for (const p of d.pl || []) { if (p.id === NET.id) continue; seen.add(p.id); const prev = NET.players[p.id]; const np = NET.players[p.id] = { buf: prev?.buf, rtt: num(p.rtt, 0, 1e5), link: p.link === 'relay' ? 'relay' : p.link === 'direct' ? 'direct' : '', name: cleanName(p.name), color: cleanColor(p.color), p: [num(p.p?.[0], -30, 30), 0, num(p.p?.[2], -30, 30)], ry: num(p.ry, -1e4, 1e4), f: num(p.f, 0, 4) | 0, dep: num(p.dep, 0, 1e7), money: num(p.money, 0, 1e30) }; pushSnap(np, np.p[0], np.p[2], np.ry); }
     for (const id of Object.keys(NET.players)) if (!seen.has(id)) { delete NET.players[id]; dropAvatar(id); }
   }
   else if (d.t === 'chat') addChat(d.name ? cleanName(d.name) : '', cleanColor(d.color), String(d.m || '').slice(0, 200));
+  else if (d.t === 'ping') NET.host?.send({ t: 'pong', s: d.s });
+  else if (d.t === 'pong') NET.rtt = Math.round(performance.now() - num(d.s, 0, 1e12));
 }
 let netT = 0, vT = 0;
 function netTick() {
@@ -602,10 +625,12 @@ function netTick() {
     for (let f = 0; f < 5; f++) if (NET.batch[f] > 0) { const seq = ++NET.seq; NET.pend.push({ f, n: NET.batch[f], seq }); NET.host.send({ t: 'take', f, n: NET.batch[f], seq }); NET.batch[f] = 0; }
     if (NET.depBatch) { NET.host.send({ t: 'dep', n: NET.depBatch }); NET.depBatch = 0; }
     NET.host.send({ t: 'st', ...myState() });
+    if (++vT % 20 === 0) { NET.host.send({ t: 'ping', s: performance.now() }); linkType(NET.host.peerConnection).then(l => NET.link = l); }
   } else if (NET.mode === 'host') {
-    const pl = [{ id: 'host', ...myState() }, ...Object.entries(NET.players).map(([id, p]) => ({ id, ...p }))];
+    const pl = [{ id: 'host', ...myState(), rtt: 0, link: 'host' }, ...Object.entries(NET.players).map(([id, p]) => ({ id, name: p.name, color: p.color, p: p.p, ry: p.ry, f: p.f, dep: p.dep, money: p.money, rtt: p.rtt || 0, link: p.link || '' }))];
     NET.team = 1 + NET.conns.size;
     broadcast({ t: 'pl', pl, n: NET.team });
+    if (vT % 20 === 0) for (const [id, c] of NET.conns) if (c.open) { c.send({ t: 'ping', s: performance.now() }); linkType(c.peerConnection).then(l => { if (NET.players[id]) NET.players[id].link = l; }); }
     if (++vT % 3 === 0) for (const [id, c] of NET.conns) if (c.open) c.send({ t: 'v', rem: V.rem, dep: V.dep, round: V.round, ack: NET.acks[id] || 0 });
   } else NET.team = 1;
 }
@@ -814,12 +839,12 @@ function hud() {
   if (NET.mode !== 'solo') {
     const rows = [{ name: G.name + ' (you)', color: G.color, dep: G.deposited, f: G.floor }, ...Object.values(NET.players)];
     rows.sort((a, b) => b.dep - a.dep).forEach(p => { const r = document.createElement('div'), l = document.createElement('span'), dot = document.createElement('span'), x = document.createElement('span');
-      dot.className = 'd'; dot.style.background = p.color; l.append(dot, document.createTextNode(`${p.name} · F${p.f + 1}`)); x.textContent = fmt(p.dep) + ' banked'; r.append(l, x); pl.append(r); });
+      dot.className = 'd'; dot.style.background = p.color; l.append(dot, document.createTextNode(`${p.name} · F${p.f + 1}` + (p.link === 'host' ? ' · host' : p.rtt ? ` · ${p.rtt}ms${p.link === 'relay' ? ' relay' : ''}` : ''))); x.textContent = fmt(p.dep) + ' banked'; r.append(l, x); pl.append(r); });
   }
   const pw = weight(G.pocket); $('ptxt').textContent = `${fint(count(G.pocket))} coins · ${fmt(pw)} / ${fmt(S.cap)} weight`; $('pbar').style.width = Math.min(100, pw / S.cap * 100) + '%';
   $('hopwrap').classList.toggle('hidden', !S.hopperCap);
   if (S.hopperCap) { const hw = weight(G.hopper); $('htxt').textContent = `${fint(count(G.hopper))} coins · ${fmt(hw)} / ${fmt(S.hopperCap)}`; $('hbar').style.width = Math.min(100, hw / S.hopperCap * 100) + '%'; }
-  $('room').textContent = NET.mode === 'solo' ? 'Offline' : `Room ${NET.code} · ${players()} player${players() > 1 ? 's' : ''}`;
+  $('room').textContent = (NET.mode === 'solo' ? 'Offline' : `Room ${NET.code} · ${players()} player${players() > 1 ? 's' : ''}`) + ` · ${fps} fps` + (NET.mode === 'client' && NET.rtt ? ` · ${NET.rtt} ms${NET.link ? ' ' + NET.link : ''}` : '');
 }
 
 // ======== OVERLAYS / INPUT ========
@@ -851,6 +876,7 @@ addEventListener('keydown', e => {
   if (overlay) return;
   if ((e.code === 'KeyT' || e.code === 'Enter') && NET.mode !== 'solo') { e.preventDefault(); openChat(); return; }
   if (e.code === 'KeyM') { muted = !muted; toast(muted ? 'Sound off' : 'Sound on'); }
+  if (e.code === 'KeyG') { lowGfx = !lowGfx; try { localStorage.setItem('mcv-lowgfx', lowGfx ? '1' : '0'); } catch {} applyGfx(); resize(); toast(lowGfx ? 'Low graphics: on' : 'Low graphics: off'); }
   if (e.code === 'KeyE' && !e.repeat) press();
   keys[e.code] = true;
 });
@@ -913,7 +939,7 @@ addEventListener('beforeunload', saveNow);
 
 // ======== MAIN LOOPS ========
 let last = performance.now(), econLast = performance.now(), secT = 0, saveT = 0;
-setInterval(() => {
+function tick() {
   const now = performance.now(), dt = Math.min(120, (now - econLast) / 1000); econLast = now;
   if (!playing) return;
   econTick(dt); netTick(); moneyPop(dt); openWatch();
@@ -924,7 +950,10 @@ setInterval(() => {
     $('wrefill').classList.toggle('hidden', NET.mode === 'client'); openOverlay('win'); chime();
   }
   if (overlay === 'tree') refreshTree();
-}, 100);
+}
+// A worker's timer keeps running at full speed when this tab is in the background, so the host never stalls everyone else.
+try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 100)'], { type: 'text/javascript' }))); w.onmessage = tick; }
+catch { setInterval(tick, 100); }
 
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), tmp = new THREE.Vector3();
 function move(dt) {
@@ -944,9 +973,10 @@ function move(dt) {
   const sx = 2.1, sz = 1.5; if (Math.abs(pos.x - STATION.x) < sx && Math.abs(pos.z - STATION.z) < sz) { const ox = sx - Math.abs(pos.x - STATION.x), oz = sz - Math.abs(pos.z - STATION.z); if (ox < oz) pos.x += Math.sign(pos.x - STATION.x || 1) * ox; else pos.z += Math.sign(pos.z - STATION.z) * oz; }
 }
 const droneT = { t: 0 };
+let fps = 0, fpsN = 0, fpsT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  const dt = Math.min(.1, (now - last) / 1000); last = now; fpsN++; if (now - fpsT > 1000) { fps = Math.round(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now; }
   if (playing) {
     move(dt); if (!overlay && !chatOpen) interact(dt); else $('prompt').textContent = '';
     camera.position.set(pos.x, 1.62 + py, pos.z); camera.rotation.set(pitch, yaw, 0, 'YXZ');
@@ -964,8 +994,8 @@ function frame(now) {
     // avatars
     for (const [id, p] of Object.entries(NET.players)) {
       if (p.f !== G.floor) { if (avatars[id]) avatars[id].g.visible = false; continue; }
-      const a = avatar(id, p); a.g.visible = true; a.tgt.set(p.p[0], 0, p.p[2]); a.g.position.lerp(a.tgt, Math.min(1, dt * 10));
-      let dr = p.ry - a.ry; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); a.ry += dr * Math.min(1, dt * 10); a.g.rotation.y = a.ry + Math.PI;
+      const a = avatar(id, p); a.g.visible = true; const sp = sampleSnap(p.buf, now - SNAP_DELAY);
+      if (sp) { a.g.position.set(sp.x, 0, sp.z); a.g.rotation.y = sp.ry + Math.PI; } else { a.g.position.set(p.p[0], 0, p.p[2]); a.g.rotation.y = p.ry + Math.PI; }
     }
     for (const id of Object.keys(avatars)) if (!NET.players[id]) dropAvatar(id);
     hud();
