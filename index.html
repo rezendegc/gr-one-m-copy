@@ -162,7 +162,8 @@ input.t:focus{outline:2px solid var(--gold);outline-offset:1px}
     <div class="keys">
       <kbd>W A S D</kbd><span>Move · <kbd>Shift</kbd> sprint · <kbd>Space</kbd> jump</span>
       <kbd>Hold E / Click</kbd><span>Pick coins · deposit</span>
-      <kbd>Tab</kbd><span>Skill tree</span>
+      <kbd>Tab / Esc</kbd><span>Skill tree</span>
+      <kbd>P</kbd><span>Pause menu</span>
       <kbd>E</kbd><span>Elevator (on the platform)</span>
       <kbd>T / Enter</kbd><span>Chat</span>
       <kbd>M</kbd><span>Mute sounds</span>
@@ -176,7 +177,7 @@ input.t:focus{outline:2px solid var(--gold);outline-offset:1px}
 
 <div id="tree" class="ov hidden">
   <div id="tview"><div id="tworld"><svg id="tsvg"></svg></div></div>
-  <div id="thead"><div><div id="tmoney">$0</div><div style="color:var(--dim);font-size:13px">Click to buy · Shift+click buys as many as you can · drag to pan · wheel to zoom</div></div><button class="btn ghost" id="bclose">Close (Tab)</button></div>
+  <div id="thead"><div><div id="tmoney">$0</div><div style="color:var(--dim);font-size:13px">Click to buy · Shift+click buys as many as you can · drag to pan · wheel to zoom</div></div><button class="btn ghost" id="bclose">Close (Tab / Esc)</button></div>
   <div id="tlegend"></div>
   <div id="tinfo" class="card"><h3>Skill tree</h3><p>Hover a node to see what it does.</p></div>
 </div>
@@ -854,12 +855,19 @@ function openOverlay(id) { closeOverlay(true); overlay = id; $(id).classList.rem
 function closeOverlay(silent) { if (overlay) $(overlay).classList.add('hidden'); overlay = null; if (!silent && playing) lock(); }
 function lock() {
   // Raw (unadjusted) mouse input avoids Chrome's pointer-lock jumps on fast flicks; fall back if unsupported.
-  const plain = () => { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch {} };
+  const fail = () => { if (playing && !overlay && !chatOpen && document.pointerLockElement !== canvas) $('pause').classList.remove('hidden'); };
+  const plain = () => { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(fail); } catch { fail(); } };
   try { const p = canvas.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(plain); else if (!p) {} } catch { plain(); }
 }
+let wantPause = false;
+function showPause() { wantPause = true; if (document.pointerLockElement) document.exitPointerLock(); else { wantPause = false; $('pause').classList.remove('hidden'); } }
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
-  if (!locked && playing && !overlay && !chatOpen) $('pause').classList.remove('hidden');
+  if (!locked && playing && !overlay && !chatOpen && $('menu').classList.contains('hidden')) {
+    // Esc (the browser releases the mouse) opens the skill tree; P, alt-tab or losing focus shows the pause menu
+    if (!wantPause && document.hasFocus()) openOverlay('tree'); else $('pause').classList.remove('hidden');
+  }
+  wantPause = false;
   if (locked) { $('pause').classList.add('hidden'); skipMove = 2; lastMX = lastMY = 0; }
   mouseDown = false;
 });
@@ -889,6 +897,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' && overlay) { closeOverlay(); return; }
   if (overlay) return;
   if ((e.code === 'KeyT' || e.code === 'Enter') && NET.mode !== 'solo') { e.preventDefault(); openChat(); return; }
+  if (e.code === 'KeyP') { showPause(); return; }
   if (e.code === 'KeyM') { muted = !muted; toast(muted ? 'Sound off' : 'Sound on'); }
   if (e.code === 'BracketLeft' || e.code === 'BracketRight' || e.code === 'Minus' || e.code === 'Equal') { sens = Math.min(.01, Math.max(.0004, sens * (e.code === 'BracketRight' || e.code === 'Equal' ? 1.15 : 1 / 1.15))); try { localStorage.setItem('mcv-sens', sens); } catch {} toast('Mouse sensitivity ' + Math.round(sens / .0022 * 100) + '%'); }
   if (e.code === 'KeyG') { lowGfx = !lowGfx; try { localStorage.setItem('mcv-lowgfx', lowGfx ? '1' : '0'); } catch {} applyGfx(); resize(); toast(lowGfx ? 'Low graphics: on' : 'Low graphics: off'); }
