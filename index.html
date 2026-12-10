@@ -304,19 +304,22 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 // ======== CONFIG ========
 // If some friends can't connect (strict NAT / CGNAT), add a TURN server here, e.g. from Cloudflare Calls or Metered:
 // { urls: 'turn:YOUR_TURN_HOST:3478', username: 'USER', credential: 'PASS' }
-const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }];
+const TURN_USER = 'e6984c9fac365053cc5a9144', TURN_PASS = '219j6TLp7a0y2xXT'; // Metered Open Relay (free tier, hard-capped)
+const TURN = ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp', 'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp']
+  .map(urls => ({ urls, username: TURN_USER, credential: TURN_PASS }));
+const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.relay.metered.ca:80' }, ...TURN];
 // Free TURN relay (Metered Open Relay, 20 GB/month free): fill both to let friends behind strict NAT/CGNAT connect.
 const METERED_APP = ''; // the part before .metered.live
 const METERED_KEY = ''; // API key from dashboard.metered.ca
 async function getIce() {
-  if (!METERED_APP || !METERED_KEY) return { ice: ICE, relay: false };
+  if (!METERED_APP || !METERED_KEY) return { ice: ICE, relay: TURN.length > 0 };
   try {
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 6000);
     const r = await fetch(`https://${METERED_APP}.metered.live/api/v1/turn/credentials?apiKey=${encodeURIComponent(METERED_KEY)}`, { signal: ctl.signal });
     clearTimeout(to); const list = await r.json();
     if (Array.isArray(list) && list.length) return { ice: [...ICE, ...list], relay: true };
   } catch {}
-  return { ice: ICE, relay: false };
+  return { ice: ICE, relay: TURN.length > 0 };
 }
 const PREFIX = 'mcvault-v1-';
 const PROTO = 1;
