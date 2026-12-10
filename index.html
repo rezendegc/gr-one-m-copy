@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Million Coin Vault</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--gold:#ffc83d;--gold2:#ff9f1c;--ink:#fff7e6;--dim:#b8a888;--panel:rgba(18,12,6,.78);--line:rgba(255,200,61,.25)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#0c0805;color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;user-select:none}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+h1,h2,h3,.big,.btn,.hud-t{font-family:'Chakra Petch',sans-serif}
+.hidden{display:none!important}
+.btn{background:linear-gradient(#ffd864,#e8a21c);color:#2a1700;border:0;border-radius:8px;padding:11px 18px;font-weight:700;font-size:16px;cursor:pointer;box-shadow:0 3px 0 #9a6206}
+.btn:hover{filter:brightness(1.08)}.btn:active{transform:translateY(2px);box-shadow:0 1px 0 #9a6206}
+.btn.ghost{background:transparent;color:var(--gold);border:1px solid var(--line);box-shadow:none}
+.btn:disabled{opacity:.4;cursor:default}
+input.t{background:#1d140a;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:10px 12px;font:16px Inter,sans-serif;width:100%}
+input.t:focus{outline:2px solid var(--gold);outline-offset:1px}
+.ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:20}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:26px;backdrop-filter:blur(8px);max-width:94vw}
+/* menu */
+#menu{background:radial-gradient(ellipse at 50% 120%,#5a3a0c 0%,#1a0f05 55%,#080503 100%)}
+#menu .card{width:520px}
+#menu h1{font-size:44px;line-height:1.02;margin:0 0 4px;color:var(--gold);text-shadow:0 0 30px rgba(255,180,40,.35)}
+#menu .sub{color:var(--dim);margin:0 0 18px}
+.row{display:flex;gap:10px;align-items:center;margin:10px 0}
+.row>*{flex:1}
+.lbl{font-size:13px;color:var(--dim);margin:14px 0 6px}
+.sw{display:flex;gap:8px;flex-wrap:wrap}
+.sw button{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer}
+.sw button.on{border-color:#fff}
+.tabs{display:flex;gap:6px;margin-top:16px}
+.tabs button{flex:1;background:#1d140a;color:var(--dim);border:1px solid var(--line);border-radius:8px;padding:9px;font:600 14px Inter;cursor:pointer}
+.tabs button.on{background:#3a2608;color:var(--gold)}
+.err{color:#ff8a7a;min-height:20px;font-size:14px;margin-top:8px}
+.save{font-size:13px;color:var(--dim);margin-top:10px}
+/* hud */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:5}
+.hud-box{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+#money{left:16px;top:16px;min-width:230px}
+#money .big{font-size:34px;line-height:1;color:var(--gold)}
+#money .inc{color:var(--dim);font-size:13px;margin-top:3px}
+#stats{display:grid;grid-template-columns:auto auto;gap:1px 12px;font-size:12px;color:var(--dim);margin-top:8px}
+#stats b{color:var(--ink);font-weight:600;text-align:right}
+#vault{right:16px;top:16px;width:280px}
+.bar{height:8px;background:#2a1d0e;border-radius:5px;overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold2),var(--gold));width:0}
+.fl{display:grid;grid-template-columns:1fr auto;font-size:12px;color:var(--dim);gap:1px 8px}
+.fl .cur{color:var(--gold)}
+#plist{margin-top:8px;border-top:1px solid var(--line);padding-top:6px;font-size:12px}
+#plist div{display:flex;gap:6px;align-items:center;justify-content:space-between}
+#plist span.d{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:5px}
+#top{left:50%;top:16px;transform:translateX(-50%);text-align:center;padding:6px 16px}
+#top .hud-t{font-size:18px;color:var(--gold)}#top small{color:var(--dim);font-size:12px}
+#cross{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;box-shadow:0 0 6px #000}
+#prompt{position:absolute;left:50%;top:calc(50% + 28px);transform:translateX(-50%);font:700 16px 'Chakra Petch';text-shadow:0 2px 6px #000;white-space:nowrap}
+#bags{left:50%;bottom:18px;transform:translateX(-50%);width:420px}
+#bags .r{display:flex;justify-content:space-between;font-size:13px}
+#bags .bar{height:12px}
+#hopbar i{background:linear-gradient(90deg,#4bb3ff,#9fe0ff)}
+#toasts{position:absolute;left:50%;top:84px;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center}
+.toast{background:var(--panel);border:1px solid var(--gold);color:var(--gold);padding:7px 14px;border-radius:10px;font:700 15px 'Chakra Petch';animation:tin .25s}
+@keyframes tin{from{opacity:0;transform:translateY(-8px)}}
+#chat{position:fixed;left:16px;bottom:18px;width:340px;z-index:6;pointer-events:none}
+#chatlog div{background:rgba(0,0,0,.45);padding:3px 8px;border-radius:6px;margin-top:3px;font-size:13px;transition:opacity 1s;overflow-wrap:anywhere}
+#chatlog div.old{opacity:0}
+#chat.open #chatlog div.old{opacity:1}
+#chatin{pointer-events:auto;margin-top:6px}
+/* pause */
+#pause .card{width:460px;text-align:center}
+#pause h2{margin:0 0 6px;font-size:30px;color:var(--gold)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;text-align:left;margin:16px auto;font-size:14px;max-width:340px}
+.keys kbd{font:700 12px 'Chakra Petch';background:#2a1d0e;border:1px solid var(--line);border-radius:5px;padding:2px 7px;color:var(--gold);white-space:nowrap}
+.code{font:700 30px 'Chakra Petch';letter-spacing:4px;color:var(--gold)}
+/* tree */
+#tree{background:rgba(8,5,2,.94);display:block}
+#tview{position:absolute;inset:0;overflow:hidden;cursor:grab}
+#tview.drag{cursor:grabbing}
+#tworld{position:absolute;left:50%;top:50%;transform-origin:0 0}
+#tworld svg{position:absolute;overflow:visible;left:0;top:0}
+#tworld line{stroke:#4a3a22;stroke-width:3}
+#tworld line.on{stroke:var(--gold)}
+.n{position:absolute;width:100px;height:58px;margin:-29px 0 0 -50px;border-radius:10px;border:2px solid #4a3a22;background:#1a1209;color:var(--dim);font:600 12px/1.2 Inter;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:4px;cursor:pointer}
+.n .lv{font:700 11px 'Chakra Petch';margin-top:3px}
+.n.key{width:110px;border-radius:29px}
+.n.can{border-color:var(--gold);color:var(--ink);box-shadow:0 0 14px rgba(255,200,61,.4)}
+.n.own{border-color:var(--bc);color:var(--ink);background:color-mix(in srgb,var(--bc) 18%,#1a1209)}
+.n.max{border-color:var(--bc);background:color-mix(in srgb,var(--bc) 40%,#1a1209);color:#fff}
+.n.hint{color:#6a5838;border-style:dashed;cursor:default;font-size:20px}
+.n:focus-visible{outline:2px solid #fff}
+#thead{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:16px 22px;pointer-events:none}
+#thead>*{pointer-events:auto}
+#tmoney{font:700 30px 'Chakra Petch';color:var(--gold)}
+#tinfo{position:absolute;right:20px;bottom:20px;width:320px;min-height:120px}
+#tinfo h3{margin:0 0 4px;color:var(--gold);font-size:20px}
+#tinfo p{margin:4px 0;color:var(--dim);font-size:14px}
+#tinfo .cost{font:700 18px 'Chakra Petch';color:var(--ink)}
+#tlegend{position:absolute;left:20px;bottom:20px;font-size:12px;color:var(--dim);display:grid;grid-template-columns:auto auto;gap:3px 14px}
+#tlegend span{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+/* floors */
+#floors .card{width:380px}
+#floors button.fb{display:flex;justify-content:space-between;width:100%;margin:6px 0;text-align:left}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .25s;z-index:30}
+#win .card{width:480px;text-align:center}
+#win h2{font-size:38px;color:var(--gold);margin:0}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="money" class="hud-box">
+    <div class="big" id="mval">$0</div>
+    <div class="inc" id="minc">+$0/s</div>
+    <div id="stats"></div>
+  </div>
+  <div id="top" class="hud-box"><div class="hud-t" id="fname">Floor 1</div><small id="room">Solo</small></div>
+  <div id="vault" class="hud-box">
+    <div class="hud-t" style="font-size:15px">Shared vault</div>
+    <div style="font-size:13px"><b id="vrem">1,000,000</b> <span style="color:var(--dim)">coins left</span></div>
+    <div class="bar"><i id="vbar"></i></div>
+    <div class="fl" id="flist"></div>
+    <div id="plist"></div>
+  </div>
+  <div id="cross"></div>
+  <div id="prompt"></div>
+  <div id="toasts"></div>
+  <div id="bags" class="hud-box">
+    <div class="r"><span>Pocket</span><span id="ptxt">0 / 10</span></div>
+    <div class="bar"><i id="pbar"></i></div>
+    <div id="hopwrap" class="hidden"><div class="r"><span>Hopper (draining)</span><span id="htxt"></span></div>
+    <div class="bar" id="hopbar"><i id="hbar"></i></div></div>
+  </div>
+</div>
+<div id="chat" class="hidden"><div id="chatlog"></div><input id="chatin" class="t hidden" maxlength="200" placeholder="Say something… (Enter to send)"></div>
+
+<div id="menu" class="ov">
+  <div class="card">
+    <h1>The Million Coin Vault</h1>
+    <p class="sub">One million coins. Five floors. Carry them out one by one — together.</p>
+    <div class="lbl">Your name</div>
+    <input class="t" id="mname" maxlength="16" placeholder="Gabriel">
+    <div class="lbl">Colour</div>
+    <div class="sw" id="mcolors"></div>
+    <div class="tabs"><button data-t="host" class="on">Host</button><button data-t="join">Join</button><button data-t="solo">Solo</button></div>
+    <div id="t-host"><div class="lbl">Room password (optional)</div><input class="t" id="hpw" maxlength="40" placeholder="Leave empty for none"><div class="row"><button class="btn" id="bhost">Open my vault</button></div></div>
+    <div id="t-join" class="hidden"><div class="row"><div><div class="lbl">Room code</div><input class="t" id="jcode" maxlength="5" style="text-transform:uppercase" placeholder="ABCDE"></div><div><div class="lbl">Password</div><input class="t" id="jpw" maxlength="40" placeholder="If any"></div></div><div class="row"><button class="btn" id="bjoin">Join friend</button></div></div>
+    <div id="t-solo" class="hidden"><div class="row"><button class="btn" id="bsolo">Play offline</button></div></div>
+    <div class="err" id="merr"></div>
+    <div class="save" id="msave"></div>
+  </div>
+</div>
+
+<div id="pause" class="ov hidden">
+  <div class="card">
+    <h2>Paused</h2>
+    <div id="proom"></div>
+    <div class="keys">
+      <kbd>W A S D</kbd><span>Move · <kbd>Shift</kbd> sprint · <kbd>Space</kbd> jump</span>
+      <kbd>Hold E / Click</kbd><span>Pick coins · deposit</span>
+      <kbd>Tab</kbd><span>Skill tree</span>
+      <kbd>E</kbd><span>Elevator (on the platform)</span>
+      <kbd>T / Enter</kbd><span>Chat</span>
+      <kbd>M</kbd><span>Mute sounds</span>
+    </div>
+    <div class="row"><button class="btn" id="bresume">Click to play</button></div>
+    <div class="row"><button class="btn ghost" id="bleave">Leave to menu</button></div>
+  </div>
+</div>
+
+<div id="tree" class="ov hidden">
+  <div id="tview"><div id="tworld"><svg id="tsvg"></svg></div></div>
+  <div id="thead"><div><div id="tmoney">$0</div><div style="color:var(--dim);font-size:13px">Click to buy · Shift+click buys as many as you can · drag to pan · wheel to zoom</div></div><button class="btn ghost" id="bclose">Close (Tab)</button></div>
+  <div id="tlegend"></div>
+  <div id="tinfo" class="card"><h3>Skill tree</h3><p>Hover a node to see what it does.</p></div>
+</div>
+
+<div id="floors" class="ov hidden"><div class="card"><h2 style="margin:0 0 10px;color:var(--gold)">Elevator</h2><div id="flbtns"></div><button class="btn ghost" id="bfclose" style="width:100%;margin-top:8px">Cancel</button></div></div>
+
+<div id="win" class="ov hidden"><div class="card"><h2>Vault emptied!</h2><p id="wtxt"></p><div class="row"><button class="btn" id="bwin">Keep wandering</button></div><div class="row" id="wrefill"><button class="btn ghost" id="brefill">Refill the vault (new round, keep upgrades)</button></div></div></div>
+<div id="fade"></div>
+
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script>
+/*DATA-START*/
+const FLOORS = [
+  { name: 'Floor 1 · Copper Hall',    coins: 100000, val: 1,    w: 1,   wall: 0x6b3f22, light: 0xffb070, coin: 0xd08040 },
+  { name: 'Floor 2 · Silver Gallery', coins: 150000, val: 6,    w: 3,   wall: 0x4a5560, light: 0xcfe0ff, coin: 0xd8dde6 },
+  { name: 'Floor 3 · Gold Reserve',   coins: 200000, val: 30,   w: 8,  wall: 0x5a4a1a, light: 0xffd860, coin: 0xffc830 },
+  { name: 'Floor 4 · Emerald Deep',   coins: 250000, val: 150,  w: 20,  wall: 0x1f4a3a, light: 0x80ffc0, coin: 0x40e090 },
+  { name: 'Floor 5 · Obsidian Core',  coins: 300000, val: 800, w: 50, wall: 0x241a2e, light: 0xc890ff, coin: 0xb070ff },
+];
+const TOTAL_COINS = FLOORS.reduce((a, f) => a + f.coins, 0);
+
+// [id, name, desc, x, y, requires[], maxLevel, baseCost, growth, branch]
+const NODE_ROWS = [
+  ['hands', 'Bare Hands', 'Where it all begins.', 0, 0, [], 1, 0, 1, 'core'],
+
+  // Pocket / capacity (north)
+  ['pocket1', 'Deep Pockets', '+5 base carry capacity per level.', 0, -1, ['hands'], 10, 12, 1.32, 'cap'],
+  ['bag', 'Coin Bag', 'Carry capacity ×2.', 0, -2, ['pocket1'], 1, 450, 1, 'cap'],
+  ['seams', 'Reinforced Seams', '+25 base carry capacity per level.', 0, -3, ['bag'], 10, 2200, 1.33, 'cap'],
+  ['backpack', 'Backpack', 'Carry capacity ×2.5.', -1, -4, ['seams'], 1, 20e3, 1, 'cap'],
+  ['pouches', 'Extra Pouches', '+120 base carry capacity per level.', -1, -5, ['backpack'], 10, 180e3, 1.35, 'cap'],
+  ['cart', 'Mine Cart', 'Carry capacity ×4.', 0, -6, ['pouches'], 1, 6e6, 1, 'cap'],
+  ['cartx', 'Cart Extensions', '+600 base carry capacity per level.', 0, -7, ['cart'], 10, 30e6, 1.38, 'cap'],
+  ['hauler', 'Vault Hauler', 'Carry capacity ×5.', 0, -8, ['cartx'], 1, 4e9, 1, 'cap'],
+
+  // Picking (north-east)
+  ['pick1', 'Nimble Fingers', 'Picking speed +25% per level.', 1, -1, ['hands'], 10, 15, 1.32, 'pick'],
+  ['arms', 'Long Arms', '+0.6 m reach per level.', 2, -1, ['pick1'], 5, 150, 1.8, 'pick'],
+  ['scoop', 'Scoop', 'Picking speed ×2.5.', 2, -2, ['pick1'], 1, 700, 1, 'pick'],
+  ['grip', 'Scoop Grip', 'Picking speed +20% per level.', 3, -2, ['scoop'], 10, 3500, 1.34, 'pick'],
+  ['shovel', 'Shovel', 'Picking speed ×3.', 3, -3, ['grip'], 1, 35e3, 1, 'pick'],
+  ['edge', 'Sharpened Edge', 'Picking speed +20% per level.', 4, -3, ['shovel'], 10, 300e3, 1.36, 'pick'],
+  ['excav', 'Mini Excavator', 'Picking speed ×4.', 4, -4, ['edge'], 1, 9e6, 1, 'pick'],
+  ['hydra', 'Hydraulics', 'Picking speed +25% per level.', 5, -4, ['excav'], 10, 50e6, 1.38, 'pick'],
+  ['bucket', 'Bucket Wheel', 'Picking speed ×5.', 5, -5, ['hydra'], 1, 5e9, 1, 'pick'],
+
+  // Deposit (east)
+  ['dep1', 'Quick Hands', 'Deposit speed +30% per level.', 1, 0, ['hands'], 10, 20, 1.32, 'dep'],
+  ['hopper', 'Hopper', 'Dump your whole pocket in one press; the hopper feeds the slot one coin at a time, even while you walk away.', 2, 0, ['dep1'], 1, 2500, 1, 'dep'],
+  ['hop1', 'Bigger Hopper', 'Hopper capacity +50% per level.', 2, 1, ['hopper'], 10, 5000, 1.35, 'dep'],
+  ['chute2', 'Chute Mk II', 'Deposit speed ×3.', 3, 0, ['hopper'], 1, 25e3, 1, 'dep'],
+  ['rails', 'Oiled Rails', 'Deposit speed +20% per level.', 4, 0, ['chute2'], 10, 220e3, 1.36, 'dep'],
+  ['silo', 'Silo Hopper', 'Hopper capacity ×5.', 4, 1, ['rails'], 1, 8e6, 1, 'dep'],
+  ['twin', 'Twin Chute', 'Deposit speed ×2 (two coins per click).', 5, 0, ['rails'], 1, 5e6, 1, 'dep'],
+  ['counter', 'Counting Machine', 'Deposit speed +25% per level.', 6, 0, ['twin'], 10, 40e6, 1.38, 'dep'],
+  ['tube', 'Pneumatic Tube', 'Deposit speed ×5.', 7, 0, ['counter'], 1, 3e9, 1, 'dep'],
+
+  // Movement (south-east)
+  ['move1', 'Running Shoes', 'Move speed +8% per level.', 1, 1, ['hands'], 10, 30, 1.4, 'move'],
+  ['sprint', 'Sprint', 'Hold Shift to run 60% faster.', 2, 2, ['move1'], 1, 400, 1, 'move'],
+  ['spikes', 'Track Spikes', 'Move speed +8% per level.', 3, 3, ['sprint'], 10, 15e3, 1.45, 'move'],
+  ['jet', 'Jet Boots', 'Move speed ×1.5.', 4, 4, ['spikes'], 1, 2e6, 1, 'move'],
+
+  // Value (south)
+  ['rag', 'Polishing Rag', 'Coin value +20% per level.', 0, 1, ['hands'], 10, 50, 1.4, 'val'],
+  ['polish', 'Gold Polish', 'Coin value ×2.', 0, 2, ['rag'], 1, 8000, 1, 'val'],
+  ['apprais', 'Appraiser', 'Coin value +20% per level.', 0, 3, ['polish'], 10, 80e3, 1.4, 'val'],
+  ['golden', 'Golden Coins', '+0.5% chance per level that a deposited coin is worth ×25.', -1, 4, ['apprais'], 10, 600e3, 1.45, 'val'],
+  ['assay', 'Assay Office', 'Coin value ×3.', 0, 4, ['apprais'], 1, 25e6, 1, 'val'],
+  ['market', 'Market Maker', 'Coin value +25% per level.', 0, 5, ['assay'], 10, 300e6, 1.4, 'val'],
+  ['mint', 'Royal Mint', 'Coin value ×5.', 0, 6, ['market'], 1, 30e9, 1, 'val'],
+
+  // Machines (west)
+  ['magnet', 'Coin Magnet', 'Near the pile, coins fly into your pocket on their own (30% of picking speed).', -1, 0, ['hands'], 1, 1500, 1, 'mach'],
+  ['mag1', 'Stronger Magnet', 'Magnet +15% of picking speed and +1 m range per level.', -2, 0, ['magnet'], 10, 7000, 1.36, 'mach'],
+  ['electro', 'Electromagnet', 'Magnet ×3.', -3, 0, ['mag1'], 1, 3e6, 1, 'mach'],
+  ['well', 'Gravity Well', 'Magnet ×4.', -4, 0, ['electro'], 1, 600e6, 1, 'mach'],
+  ['drone', 'Picker Drone', 'A drone that picks and banks coins by itself. Drones work the lowest floor that still has coins.', -1, 1, ['magnet'], 1, 12e3, 1, 'mach'],
+  ['fleet', 'Drone Fleet', '+1 drone per level.', -2, 1, ['drone'], 20, 30e3, 1.3, 'mach'],
+  ['rotors', 'Drone Rotors', 'Drone speed +30% per level.', -2, 2, ['drone'], 10, 80e3, 1.4, 'mach'],
+  ['dronemk2', 'Hauler Drones', 'Drone speed ×4.', -3, 2, ['rotors'], 1, 15e6, 1, 'mach'],
+  ['swarm', 'Swarm AI', 'Drone speed ×5.', -4, 2, ['dronemk2'], 1, 2e9, 1, 'mach'],
+
+  // Floors (north-west)
+  ['f2', 'Keycard: Floor 2', 'Unlocks the Silver Gallery. Coins there are worth 6 but weigh 3×.', -1, -1, ['hands'], 1, 25e3, 1, 'floor'],
+  ['f3', 'Keycard: Floor 3', 'Unlocks the Gold Reserve. Coins there are worth 30 but weigh 8×.', -2, -2, ['f2'], 1, 600e3, 1, 'floor'],
+  ['f4', 'Keycard: Floor 4', 'Unlocks the Emerald Deep. Coins there are worth 150 but weigh 20×.', -3, -3, ['f3'], 1, 15e6, 1, 'floor'],
+  ['f5', 'Keycard: Floor 5', 'Unlocks the Obsidian Core. Coins there are worth 800 but weigh 50×.', -4, -4, ['f4'], 1, 300e6, 1, 'floor'],
+];
+const NODES = NODE_ROWS.map(r => ({ id: r[0], name: r[1], desc: r[2], x: r[3], y: r[4], req: r[5], max: r[6], cost: r[7], g: r[8], branch: r[9] }));
+const NODE = Object.fromEntries(NODES.map(n => [n.id, n]));
+function nodeCost(n, lvl) { return Math.ceil(n.cost * Math.pow(n.g, lvl)); }
+function nodeVisible(n, L) { return n.req.every(r => (L[r] || 0) > 0); }
+
+function computeStats(L) {
+  const l = k => L[k] || 0, h = k => (L[k] ? 1 : 0);
+  const m = (k, x) => (L[k] ? x : 1);
+  const cap = Math.floor((10 + 5 * l('pocket1') + 25 * l('seams') + 120 * l('pouches') + 600 * l('cartx'))
+    * m('bag', 2) * m('backpack', 2.5) * m('cart', 4) * m('hauler', 5));
+  const pick = 3 * (1 + .25 * l('pick1')) * (1 + .2 * l('grip')) * (1 + .2 * l('edge')) * (1 + .25 * l('hydra'))
+    * m('scoop', 2.5) * m('shovel', 3) * m('excav', 4) * m('bucket', 5);
+  const dep = 3 * (1 + .3 * l('dep1')) * (1 + .2 * l('rails')) * (1 + .25 * l('counter'))
+    * m('chute2', 3) * m('twin', 2) * m('tube', 5);
+  const hopperCap = h('hopper') ? Math.floor(200 * (1 + .5 * l('hop1')) * m('silo', 5) + 3 * cap) : 0;
+  const speed = 4.2 * (1 + .08 * l('move1')) * (1 + .08 * l('spikes')) * m('jet', 1.5);
+  const sprint = h('sprint') ? 1.6 : 1;
+  const reach = 2.4 + .6 * l('arms');
+  const magnet = h('magnet') ? pick * (.3 + .15 * l('mag1')) * m('electro', 3) * m('well', 4) : 0;
+  const magRange = h('magnet') ? 4 + l('mag1') : 0;
+  const drones = h('drone') ? 1 + l('fleet') : 0;
+  const droneRate = 1.5 * (1 + .3 * l('rotors')) * m('dronemk2', 4) * m('swarm', 5);
+  const value = (1 + .2 * l('rag')) * (1 + .2 * l('apprais')) * (1 + .25 * l('market')) * m('polish', 2) * m('assay', 3) * m('mint', 5);
+  const goldChance = .005 * l('golden');
+  const floors = 1 + h('f2') + h('f3') + h('f4') + h('f5');
+  return { cap, pick, dep, hopperCap, speed, sprint, reach, magnet, magRange, drones, droneRate, value, goldChance, floors };
+}
+/*DATA-END*/
+
+</script>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// ======== CONFIG ========
+// If some friends can't connect (strict NAT / CGNAT), add a TURN server here, e.g. from Cloudflare Calls or Metered:
+// { urls: 'turn:YOUR_TURN_HOST:3478', username: 'USER', credential: 'PASS' }
+const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }];
+const PREFIX = 'mcvault-v1-';
+const PROTO = 1;
+const ROOM = 22, PILE_Z = 2, STATION = new THREE.Vector3(0, 0, -17), ELEV = new THREE.Vector3(16.5, 0, 15.5);
+
+const $ = id => document.getElementById(id);
+const SUF = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi'];
+function fmt(n) {
+  n = Math.max(0, n);
+  if (n < 1000) return n < 10 && n % 1 ? n.toFixed(1) : Math.floor(n).toString();
+  const e = Math.min(SUF.length - 1, Math.floor(Math.log10(n) / 3));
+  const v = n / 10 ** (e * 3);
+  return (v < 10 ? v.toFixed(2) : v < 100 ? v.toFixed(1) : Math.floor(v)) + SUF[e];
+}
+const fint = n => Math.floor(n).toLocaleString('en-US');
+const W = f => FLOORS[f].w;
+const weight = a => a.reduce((s, c, i) => s + c * FLOORS[i].w, 0);
+const count = a => a.reduce((s, c) => s + c, 0);
+
+// ======== SAVE ========
+const SAVE_KEY = 'mcv-player-v1', VAULT_KEY = 'mcv-vault-v1';
+function freshPlayer() { return { name: '', color: '#ffc83d', money: 0, L: { hands: 1 }, pocket: [0, 0, 0, 0, 0], hopper: [0, 0, 0, 0, 0], floor: 0, deposited: 0, earned: 0, time: 0 }; }
+function load(key, fb) { try { const v = JSON.parse(localStorage.getItem(key)); return v ? Object.assign(fb(), v) : fb(); } catch { return fb(); } }
+function store(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch {} }
+const freshVault = () => ({ rem: FLOORS.map(f => f.coins), dep: 0, round: 1 });
+let G = load(SAVE_KEY, freshPlayer);
+let S = computeStats(G.L);
+let V = freshVault();
+let won = false;
+
+// ======== AUDIO ========
+let AC = null, muted = false, lastClink = 0;
+function clink(hi = 1) {
+  if (muted || !AC) return;
+  const now = AC.currentTime; if (now - lastClink < 0.05) return; lastClink = now;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = 'triangle'; o.frequency.value = (1700 + Math.random() * 900) * hi;
+  g.gain.setValueAtTime(0.045, now); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+  o.connect(g).connect(AC.destination); o.start(now); o.stop(now + 0.15);
+}
+function chime() {
+  if (muted || !AC) return;
+  [660, 880, 1320].forEach((f, i) => { const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + i * .07;
+    o.frequency.value = f; g.gain.setValueAtTime(.06, t); g.gain.exponentialRampToValueAtTime(.0001, t + .4); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + .45); });
+}
+
+// ======== RENDERER / SCENE ========
+const canvas = $('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.35;
+const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 200);
+scene.add(new THREE.HemisphereLight(0xfff0dd, 0x1a1008, 0.5));
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+function textTex(text, color = '#ffc83d', w = 512, h = 128, size = 64) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
+  x.fillStyle = 'rgba(10,6,2,.85)'; x.beginPath(); x.roundRect(4, 4, w - 8, h - 8, 20); x.fill();
+  x.strokeStyle = color; x.lineWidth = 4; x.stroke();
+  x.fillStyle = color; x.font = `700 ${size}px "Chakra Petch", sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(text, w / 2, h / 2 + 2);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function tileTex(base) {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  const col = new THREE.Color(base);
+  x.fillStyle = '#' + col.clone().multiplyScalar(.35).getHexString(); x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { x.fillStyle = `rgba(255,255,255,${Math.random() * .04})`; x.fillRect(i * 64 + 2, j * 64 + 2, 60, 60); }
+  x.strokeStyle = 'rgba(0,0,0,.5)'; x.lineWidth = 3; for (let i = 0; i <= 4; i++) { x.beginPath(); x.moveTo(i * 64, 0); x.lineTo(i * 64, 256); x.stroke(); x.beginPath(); x.moveTo(0, i * 64); x.lineTo(256, i * 64); x.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(11, 11); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+const coinGeo = new THREE.CylinderGeometry(1, 1, 0.14, 20);
+const metal = (color, rough = .3) => new THREE.MeshStandardMaterial({ color, metalness: .9, roughness: rough });
+const floorsBuilt = [];
+function pileDims(i) { return { R: 5.2 + i * .7, H: 3.2 + i * .45, cr: .28 + i * .06 }; }
+
+function buildFloor(i) {
+  const F = FLOORS[i], g = new THREE.Group(); g.visible = false; scene.add(g);
+  const wallMat = new THREE.MeshStandardMaterial({ color: F.wall, roughness: .85, metalness: .1 });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM * 2, ROOM * 2), new THREE.MeshStandardMaterial({ map: tileTex(F.wall), roughness: .7, metalness: .2 }));
+  floor.rotation.x = -Math.PI / 2; g.add(floor);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(ROOM * 2, ROOM * 2), new THREE.MeshStandardMaterial({ color: 0x0d0906, roughness: 1 }));
+  ceil.rotation.x = Math.PI / 2; ceil.position.y = 10; g.add(ceil);
+  const trim = new THREE.MeshStandardMaterial({ color: F.light, emissive: F.light, emissiveIntensity: 1.4 });
+  for (let k = 0; k < 4; k++) {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(ROOM * 2, 10, .5), wallMat);
+    const a = k * Math.PI / 2; wall.position.set(Math.sin(a) * ROOM, 5, Math.cos(a) * ROOM); wall.rotation.y = a; g.add(wall);
+    for (const y of [.25, 9.4]) { const s = new THREE.Mesh(new THREE.BoxGeometry(ROOM * 2, .12, .1), trim); s.position.set(Math.sin(a) * (ROOM - .3), y, Math.cos(a) * (ROOM - .3)); s.rotation.y = a; g.add(s); }
+  }
+  const pillarMat = metal(new THREE.Color(F.wall).multiplyScalar(1.6), .5);
+  for (const [x, z] of [[-12, -12], [12, -12], [-12, 12], [12, 12], [-20, 0], [20, 0]]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(.8, 1, 10, 16), pillarMat); p.position.set(x, 5, z); g.add(p);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.95, .07, 8, 24), trim); ring.rotation.x = Math.PI / 2; ring.position.set(x, 2.6, z); g.add(ring);
+  }
+  // vault door decoration on south wall
+  const door = new THREE.Group(); door.position.set(-6, 5, ROOM - .4);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.6, .5, 48), metal(0x8a8f99, .35)); disc.rotation.x = Math.PI / 2; door.add(disc);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(3.7, .25, 12, 48), metal(0x5a5f69, .4)); door.add(rim);
+  for (let k = 0; k < 3; k++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(4, .22, .22), metal(0xc0c4cc, .25)); sp.rotation.z = k * Math.PI / 3; sp.position.z = -.4; door.add(sp); }
+  g.add(door);
+  // pile
+  const { R, H, cr } = pileDims(i);
+  const coinMat = metal(F.coin, .28);
+  const mound = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 20, 0, Math.PI * 2, 0, Math.PI / 2), metal(new THREE.Color(F.coin).multiplyScalar(.75), .45));
+  mound.position.set(0, -0.05, PILE_Z); g.add(mound);
+  const N = 1500, inst = new THREE.InstancedMesh(coinGeo, coinMat, N); inst.position.copy(mound.position); g.add(inst);
+  const prm = []; for (let k = 0; k < N; k++) prm.push({ ct: Math.sqrt(Math.random()), th: Math.random() * Math.PI * 2, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 3, Math.random() * 3, Math.random() * 3)), o: .9 + Math.random() * .15 });
+  const SC = 260, scat = new THREE.InstancedMesh(coinGeo, coinMat, SC); scat.position.copy(mound.position); g.add(scat);
+  const sm = new THREE.Matrix4(), sq = new THREE.Quaternion();
+  for (let k = 0; k < SC; k++) { const a = Math.random() * 6.283, r = R + .5 + Math.random() ** 1.6 * 6; sq.setFromEuler(new THREE.Euler((Math.random() - .5) * .3, Math.random() * 3, (Math.random() - .5) * .3));
+    sm.compose(new THREE.Vector3(Math.cos(a) * r, cr * .07, Math.sin(a) * r), sq, new THREE.Vector3(cr, cr, cr)); scat.setMatrixAt(k, sm); }
+  const pl = new THREE.PointLight(F.light, 260, 0, 1.6); pl.position.set(0, 8.5, PILE_Z); g.add(pl);
+  // deposit station
+  const st = new THREE.Group(); st.position.copy(STATION); g.add(st);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.5, 2.4), metal(0x3a3d44, .45)); base.position.y = .75; st.add(base);
+  const slot = new THREE.Mesh(new THREE.BoxGeometry(1.8, .1, .5), new THREE.MeshStandardMaterial({ color: 0xffc83d, emissive: 0xffaa22, emissiveIntensity: 2 })); slot.position.set(0, 1.52, .5); st.add(slot);
+  const funnel = new THREE.Mesh(new THREE.CylinderGeometry(1.4, .4, 1.5, 28, 1, true), new THREE.MeshStandardMaterial({ color: 0x9aa0aa, metalness: .9, roughness: .3, side: THREE.DoubleSide })); funnel.position.set(0, 2.35, -.4); st.add(funnel);
+  const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 28), metal(F.coin, .35)); fill.rotation.x = -Math.PI / 2; fill.position.set(0, 1.65, -.4); fill.visible = false; st.add(fill);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, .8), new THREE.MeshBasicMaterial({ map: textTex('DEPOSIT'), transparent: true })); sign.position.set(0, 4, 0); st.add(sign);
+  const sl = new THREE.PointLight(0xffb040, 40, 0, 2); sl.position.set(0, 3, 2); st.add(sl);
+  // elevator
+  const el = new THREE.Group(); el.position.copy(ELEV); g.add(el);
+  const plat = new THREE.Mesh(new THREE.CylinderGeometry(2, 2.1, .2, 40), metal(0x50545c, .4)); plat.position.y = .1; el.add(plat);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.05, .06, 8, 48), new THREE.MeshStandardMaterial({ color: 0x66ccff, emissive: 0x44aaff, emissiveIntensity: 2 })); ring.rotation.x = Math.PI / 2; ring.position.y = .22; el.add(ring);
+  for (let k = 0; k < 4; k++) { const p = new THREE.Mesh(new THREE.BoxGeometry(.18, 6, .18), metal(0x70747c, .4)); const a = k * Math.PI / 2 + Math.PI / 4; p.position.set(Math.cos(a) * 2, 3, Math.sin(a) * 2); el.add(p); }
+  const es = new THREE.Mesh(new THREE.PlaneGeometry(3, .75), new THREE.MeshBasicMaterial({ map: textTex('ELEVATOR', '#9fe0ff'), transparent: true })); es.position.set(0, 6.4, 0); es.rotation.y = -Math.PI * .75; el.add(es);
+  const el2 = new THREE.PointLight(0x66ccff, 30, 0, 2); el2.position.set(0, 4, 0); el.add(el2);
+  // floor sign
+  const fs = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.6), new THREE.MeshBasicMaterial({ map: textTex(F.name.toUpperCase(), '#' + new THREE.Color(F.light).getHexString(), 1024, 160, 70), transparent: true }));
+  fs.position.set(0, 7.6, -ROOM + .4); g.add(fs);
+  const fl = { g, mound, inst, scat, prm, R, H, cr, lastS: -1, fill };
+  floorsBuilt[i] = fl; layoutPile(i, true); return fl;
+}
+const _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
+function pileScale(i) { const r = viewRem(i) / FLOORS[i].coins; return r <= 0 ? 0 : Math.max(.08, Math.cbrt(r)); }
+function layoutPile(i, force) {
+  const fl = floorsBuilt[i]; if (!fl) return;
+  const s = pileScale(i); if (!force && Math.abs(s - fl.lastS) < .004) return; fl.lastS = s;
+  fl.mound.visible = s > 0; fl.mound.scale.set(fl.R * s, fl.H * s, fl.R * s);
+  const n = s > 0 ? fl.prm.length : 0; fl.inst.count = n;
+  _s.set(fl.cr, fl.cr, fl.cr);
+  for (let k = 0; k < n; k++) { const p = fl.prm[k], st = Math.sqrt(1 - p.ct * p.ct);
+    _v.set(fl.R * s * st * Math.cos(p.th) * p.o, fl.H * s * p.ct * p.o + .02, fl.R * s * st * Math.sin(p.th) * p.o);
+    _m.compose(_v, p.q, _s); fl.inst.setMatrixAt(k, _m); }
+  fl.inst.instanceMatrix.needsUpdate = true;
+  fl.scat.count = Math.ceil(260 * viewRem(i) / FLOORS[i].coins);
+}
+
+// ======== PLAYER ========
+const pos = new THREE.Vector3(6, 0, 10); let yaw = Math.PI * .85, pitch = -.15, vy = 0, py = 0;
+const keys = {}; let mouseDown = false, sens = 0.0022;
+function curPile() { const fl = floorsBuilt[G.floor]; return fl ? fl.R * pileScale(G.floor) : 0; }
+
+// ======== EFFECTS ========
+const fly = []; const flyGeo = new THREE.CylinderGeometry(1, 1, .14, 14);
+for (let k = 0; k < 70; k++) { const m = new THREE.Mesh(flyGeo, metal(0xffc83d, .3)); m.visible = false; scene.add(m); fly.push({ m, t: 1, a: new THREE.Vector3(), b: new THREE.Vector3(), h: 1, d: .35 }); }
+let flyNext = 0, lastFly = 0;
+function spawnFly(a, b, f, h = 1.2, d = .35) {
+  const now = performance.now(); if (now - lastFly < 28) return; lastFly = now;
+  const c = fly[flyNext = (flyNext + 1) % fly.length]; c.a.copy(a); c.b.copy(b); c.t = 0; c.h = h; c.d = d;
+  c.m.material.color.setHex(FLOORS[f].coin); const s = pileDims(f).cr * .8; c.m.scale.set(s, s, s); c.m.visible = true;
+}
+function handPos(out) { camera.getWorldDirection(out); out.multiplyScalar(.7).add(camera.position); out.y -= .35; return out; }
+function pileSurfacePoint(out) { const fl = floorsBuilt[G.floor], s = pileScale(G.floor); const a = Math.atan2(pos.z - PILE_Z, pos.x) + (Math.random() - .5) * .8;
+  const r = fl.R * s * (.5 + Math.random() * .4); return out.set(Math.cos(a) * r, fl.H * s * (.35 + Math.random() * .5), PILE_Z + Math.sin(a) * r); }
+
+// drones (visual)
+const droneMeshes = [];
+function droneMesh() { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(.5, .22, .5), metal(0x30343c, .4)); g.add(b);
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(.08, 8, 8), new THREE.MeshStandardMaterial({ color: 0x66ffcc, emissive: 0x44ffaa, emissiveIntensity: 3 })); eye.position.set(0, 0, .26); g.add(eye);
+  for (const [x, z] of [[-.3, -.3], [.3, -.3], [-.3, .3], [.3, .3]]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(.16, .16, .02, 12), metal(0x9aa0aa, .3)); r.position.set(x, .14, z); g.add(r); }
+  scene.add(g); return g; }
+
+// remote avatars
+const avatars = {};
+function avatar(id, p) {
+  let a = avatars[id]; if (a) return a;
+  const g = new THREE.Group(); const col = new THREE.Color(p.color);
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(.38, .95, 6, 14), new THREE.MeshStandardMaterial({ color: col, roughness: .5, metalness: .2 })); body.position.y = .85; g.add(body);
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(.5, .16, .2), new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0x66ccff, emissiveIntensity: .8 })); visor.position.set(0, 1.35, .3); g.add(visor);
+  const bag = new THREE.Mesh(new THREE.SphereGeometry(.3, 12, 10), metal(0xffc83d, .4)); bag.position.set(0, .9, -.4); g.add(bag);
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTex(p.name || '?', p.color, 512, 128, 60), depthTest: false })); tag.scale.set(2, .5, 1); tag.position.y = 2.25; g.add(tag);
+  scene.add(g); a = avatars[id] = { g, tgt: new THREE.Vector3(), ry: 0, name: p.name, color: p.color }; g.position.set(p.p[0], 0, p.p[2]); return a;
+}
+function dropAvatar(id) { const a = avatars[id]; if (!a) return; scene.remove(a.g); delete avatars[id]; }
+
+// ======== NETWORK ========
+const NET = { mode: 'solo', peer: null, conns: new Map(), host: null, id: 'me', code: '', pw: '', players: {}, team: 1, acks: {}, pend: [], batch: [0, 0, 0, 0, 0], depBatch: 0, seq: 0 };
+function code5() { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s = ''; const r = crypto.getRandomValues(new Uint32Array(5)); for (const x of r) s += A[x % A.length]; return s; }
+function viewRem(f) {
+  let r = V.rem[f];
+  if (NET.mode === 'client') { r -= NET.batch[f]; for (const p of NET.pend) if (p.f === f) r -= p.n; }
+  return Math.max(0, r);
+}
+function take(f, n) { if (n <= 0) return; if (NET.mode === 'client') NET.batch[f] += n; else V.rem[f] = Math.max(0, V.rem[f] - n); }
+function noteDeposit(n) { if (NET.mode === 'client') NET.depBatch += n; else V.dep += n; }
+const cleanName = s => String(s || '').replace(/[\u0000-\u001f]/g, '').slice(0, 16) || 'Player';
+const cleanColor = c => /^#[0-9a-f]{6}$/i.test(c) ? c : '#ffc83d';
+const num = (x, lo, hi) => { x = +x; return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : lo; };
+function myState() { return { name: G.name, color: G.color, p: [+pos.x.toFixed(2), 0, +pos.z.toFixed(2)], ry: +yaw.toFixed(2), f: G.floor, dep: G.deposited, money: G.money }; }
+
+function peerOpts() { return { config: { iceServers: ICE }, debug: 1 }; }
+function hostRoom(pw, tries = 0) {
+  NET.mode = 'host'; NET.pw = pw; NET.code = code5();
+  const peer = NET.peer = new Peer(PREFIX + NET.code, peerOpts());
+  return new Promise((res, rej) => {
+    peer.on('open', () => res());
+    peer.on('error', e => { if (e.type === 'unavailable-id' && tries < 4) { peer.destroy(); hostRoom(pw, tries + 1).then(res, rej); } else if (!peer.open) rej(e); else toast('Network: ' + e.type); });
+    peer.on('disconnected', () => { if (!peer.destroyed) peer.reconnect(); });
+    peer.on('connection', c => {
+      c.on('data', d => onHostData(c, d));
+      c.on('close', () => { if (NET.players[c.peer]) { sysChat(NET.players[c.peer].name + ' left'); } NET.conns.delete(c.peer); delete NET.players[c.peer]; delete NET.acks[c.peer]; dropAvatar(c.peer); });
+      c.on('error', () => {});
+    });
+  });
+}
+function onHostData(c, d) {
+  if (!d || typeof d !== 'object') return;
+  if (d.t === 'hello') {
+    if (d.proto !== PROTO) { c.send({ t: 'deny', why: 'Different game version — both refresh the page.' }); setTimeout(() => c.close(), 300); return; }
+    if (NET.pw && d.pw !== NET.pw) { c.send({ t: 'deny', why: 'Wrong password.' }); setTimeout(() => c.close(), 300); return; }
+    if (NET.conns.size >= 15) { c.send({ t: 'deny', why: 'Room is full.' }); setTimeout(() => c.close(), 300); return; }
+    NET.conns.set(c.peer, c);
+    NET.players[c.peer] = { name: cleanName(d.name), color: cleanColor(d.color), p: [0, 0, 0], ry: 0, f: 0, dep: 0, money: 0 };
+    c.send({ t: 'welcome', id: c.peer, V });
+    sysChat(NET.players[c.peer].name + ' joined the vault');
+    return;
+  }
+  const P = NET.players[c.peer]; if (!P) return;
+  if (d.t === 'st') { P.p = [num(d.p?.[0], -30, 30), 0, num(d.p?.[2], -30, 30)]; P.ry = num(d.ry, -1e4, 1e4); P.f = num(d.f, 0, 4) | 0; P.dep = num(d.dep, 0, 1e7); P.money = num(d.money, 0, 1e30); }
+  else if (d.t === 'take') { const f = num(d.f, 0, 4) | 0; V.rem[f] = Math.max(0, V.rem[f] - (num(d.n, 0, 1e7) | 0)); NET.acks[c.peer] = num(d.seq, 0, 1e12); }
+  else if (d.t === 'dep') V.dep = Math.min(TOTAL_COINS, V.dep + (num(d.n, 0, 1e7) | 0));
+  else if (d.t === 'chat') broadcastChat(P.name, P.color, String(d.m || '').slice(0, 200));
+}
+function broadcast(msg) { for (const c of NET.conns.values()) if (c.open) c.send(msg); }
+function broadcastChat(name, color, m) { if (!m.trim()) return; broadcast({ t: 'chat', name, color, m }); addChat(name, color, m); }
+function sysChat(m) { if (NET.mode === 'host') broadcast({ t: 'chat', name: '', color: '', m }); addChat('', '', m); }
+
+function joinRoom(code, pw) {
+  NET.mode = 'client'; NET.code = code;
+  const peer = NET.peer = new Peer(peerOpts());
+  return new Promise((res, rej) => {
+    const to = setTimeout(() => rej(new Error('Timed out. Check the code, or the host may need a TURN server (see README).')), 15000);
+    peer.on('error', e => { clearTimeout(to); if (e.type === 'peer-unavailable') rej(new Error('No room with that code is open right now.')); else rej(e); });
+    peer.on('open', () => {
+      const c = NET.host = peer.connect(PREFIX + code, { reliable: true });
+      c.on('open', () => c.send({ t: 'hello', proto: PROTO, pw, name: G.name, color: G.color }));
+      c.on('data', d => {
+        if (!d || typeof d !== 'object') return;
+        if (d.t === 'welcome') { clearTimeout(to); NET.id = d.id; applyVault(d.V); res(); }
+        else if (d.t === 'deny') { clearTimeout(to); rej(new Error(String(d.why))); }
+        else onClientData(d);
+      });
+      c.on('close', () => { if (NET.mode === 'client') { NET.mode = 'solo'; showMsgAndMenu('The host closed the vault. Your upgrades and money are saved.'); } });
+    });
+  });
+}
+function applyVault(v) { if (!v || !Array.isArray(v.rem)) return; V.rem = FLOORS.map((f, i) => num(v.rem[i], 0, f.coins)); V.dep = num(v.dep, 0, TOTAL_COINS); V.round = num(v.round, 1, 1e6); }
+function onClientData(d) {
+  if (d.t === 'v') { const prevRound = V.round; applyVault(d); NET.pend = NET.pend.filter(p => p.seq > d.ack); if (V.round !== prevRound) { won = false; toast('The host refilled the vault!'); } }
+  else if (d.t === 'pl') {
+    NET.team = num(d.n, 1, 16) | 0; const seen = new Set();
+    for (const p of d.pl || []) { if (p.id === NET.id) continue; seen.add(p.id); NET.players[p.id] = { name: cleanName(p.name), color: cleanColor(p.color), p: [num(p.p?.[0], -30, 30), 0, num(p.p?.[2], -30, 30)], ry: num(p.ry, -1e4, 1e4), f: num(p.f, 0, 4) | 0, dep: num(p.dep, 0, 1e7), money: num(p.money, 0, 1e30) }; }
+    for (const id of Object.keys(NET.players)) if (!seen.has(id)) { delete NET.players[id]; dropAvatar(id); }
+  }
+  else if (d.t === 'chat') addChat(d.name ? cleanName(d.name) : '', cleanColor(d.color), String(d.m || '').slice(0, 200));
+}
+let netT = 0, vT = 0;
+function netTick() {
+  if (NET.mode === 'client' && NET.host?.open) {
+    for (let f = 0; f < 5; f++) if (NET.batch[f] > 0) { const seq = ++NET.seq; NET.pend.push({ f, n: NET.batch[f], seq }); NET.host.send({ t: 'take', f, n: NET.batch[f], seq }); NET.batch[f] = 0; }
+    if (NET.depBatch) { NET.host.send({ t: 'dep', n: NET.depBatch }); NET.depBatch = 0; }
+    NET.host.send({ t: 'st', ...myState() });
+  } else if (NET.mode === 'host') {
+    const pl = [{ id: 'host', ...myState() }, ...Object.entries(NET.players).map(([id, p]) => ({ id, ...p }))];
+    NET.team = 1 + NET.conns.size;
+    broadcast({ t: 'pl', pl, n: NET.team });
+    if (++vT % 3 === 0) for (const [id, c] of NET.conns) if (c.open) c.send({ t: 'v', rem: V.rem, dep: V.dep, round: V.round, ack: NET.acks[id] || 0 });
+  } else NET.team = 1;
+}
+function leaveRoom() {
+  try { NET.peer?.destroy(); } catch {}
+  NET.mode = 'solo'; NET.peer = null; NET.host = null; NET.conns.clear(); NET.players = {}; NET.pend = []; NET.batch = [0, 0, 0, 0, 0]; NET.team = 1;
+  for (const id of Object.keys(avatars)) dropAvatar(id);
+}
+
+// ======== ECONOMY ========
+let pickAcc = 0, magAcc = 0, depAcc = 0, hopAcc = 0, droneAcc = 0;
+const earnRing = new Array(10).fill(0); let earnIdx = 0, earnNow = 0;
+function team() { return Math.max(1, NET.team); }
+function bank(f, n) {
+  if (n <= 0) return;
+  let gold = 0; const ch = S.goldChance;
+  if (ch > 0) { if (n < 40) { for (let k = 0; k < n; k++) if (Math.random() < ch) gold++; } else gold = Math.floor(n * ch + Math.random()); }
+  const gain = (n + gold * 24) * FLOORS[f].val * S.value * team();
+  G.money += gain; G.earned += gain; G.deposited += n; earnNow += gain; noteDeposit(n);
+  if (gold && n < 40) toast('Golden coin! ×25');
+}
+// remove up to `budget` weight units of coins from arr (most valuable first); returns {spent, moved:[per floor]}
+function drain(arr, budget) {
+  const moved = [0, 0, 0, 0, 0]; let spent = 0;
+  for (let f = 4; f >= 0; f--) {
+    if (!arr[f] || budget - spent < W(f) * .999) continue; const k = Math.min(arr[f], Math.floor((budget - spent) / W(f) + 1e-9));
+    arr[f] -= k; moved[f] += k; spent += k * W(f);
+  }
+  return { spent, moved };
+}
+function lowestDroneFloor() { for (let f = 0; f < S.floors; f++) if (viewRem(f) > 0) return f; return -1; }
+function econTick(dt) {
+  // hopper drains on its own
+  if (S.hopperCap && count(G.hopper)) {
+    hopAcc += S.dep * dt; const r = drain(G.hopper, hopAcc); hopAcc -= r.spent;
+    r.moved.forEach((k, f) => { if (k) { bank(f, k); if (f === G.floor && Math.random() < .6) { clink(); const fl = floorsBuilt[G.floor]; if (fl) spawnFly(_a.set(0, 2.3, STATION.z - .4), _b.set(0, 1.5, STATION.z + .5), f, .6, .25); } } });
+    if (!count(G.hopper)) hopAcc = 0;
+  }
+  // drones
+  if (S.drones) {
+    const f = lowestDroneFloor();
+    if (f >= 0) { droneAcc += S.drones * S.droneRate * dt; const k = Math.min(viewRem(f), Math.floor(droneAcc / W(f))); if (k > 0) { take(f, k); bank(f, k); droneAcc -= k * W(f); } }
+    else droneAcc = 0;
+  }
+  G.time += dt;
+}
+const _a = new THREE.Vector3(), _b = new THREE.Vector3();
+
+// ======== INTERACTION ========
+function near() {
+  const dx = pos.x - ELEV.x, dz = pos.z - ELEV.z; if (dx * dx + dz * dz < 2.3 * 2.3) return 'elev';
+  if (pos.distanceTo(_a.set(STATION.x, 0, STATION.z + 1.4)) < 2.6) return 'station';
+  const d = Math.hypot(pos.x, pos.z - PILE_Z); if (viewRem(G.floor) > 0 && d - curPile() < S.reach) return 'pile';
+  if (viewRem(G.floor) <= 0 && d < 6) return 'empty';
+  return '';
+}
+function press() {
+  const n = near();
+  if (n === 'elev') openFloors();
+  else if (n === 'station' && S.hopperCap) dumpHopper();
+}
+function dumpHopper() {
+  const free = S.hopperCap - weight(G.hopper); if (free < 1 || !count(G.pocket)) return;
+  const r = drain(G.pocket, free); r.moved.forEach((k, f) => G.hopper[f] += k);
+  if (r.spent) { clink(.8); for (let k = 0; k < 6; k++) setTimeout(() => spawnFly(handPos(_a), _b.set((Math.random() - .5), 2.6, STATION.z - .4), G.floor, 1, .3), k * 40); }
+}
+function interact(dt) {
+  const n = near(); const act = mouseDown || keys.KeyE; let prompt = '';
+  const fl = floorsBuilt[G.floor];
+  if (n === 'elev') prompt = 'E — Ride the elevator';
+  else if (n === 'station') {
+    if (S.hopperCap) { prompt = count(G.pocket) ? 'E / Click — Dump pocket into hopper' : 'Hopper is feeding the slot'; if (act) dumpHopper(); }
+    else {
+      prompt = count(G.pocket) ? 'Hold E / Click — Deposit coins one by one' : 'Pocket empty — go pick coins';
+      if (act && count(G.pocket)) {
+        depAcc += S.dep * dt; const r = drain(G.pocket, depAcc); depAcc -= r.spent;
+        r.moved.forEach((k, f) => { if (k) { bank(f, k); clink(); spawnFly(handPos(_a), _b.set((Math.random() - .5) * .6, 1.5, STATION.z + .5), f, .5, .22); } });
+        if (!count(G.pocket)) depAcc = 0;
+      } else depAcc = Math.min(depAcc, 1);
+    }
+  } else if (n === 'pile') {
+    const full = S.cap - weight(G.pocket) < W(G.floor);
+    prompt = full ? 'Pocket full — carry it to the DEPOSIT' : 'Hold E / Click — Pick coins';
+    if (act && !full) pickAcc += S.pick * dt; else pickAcc = Math.min(pickAcc, W(G.floor));
+  } else if (n === 'empty') prompt = 'This floor is empty — ride the elevator';
+  // magnet
+  const d = Math.hypot(pos.x, pos.z - PILE_Z);
+  if (S.magnet && viewRem(G.floor) > 0 && d - curPile() < S.magRange) magAcc += S.magnet * dt; else magAcc = 0;
+  const tot = pickAcc + magAcc;
+  if (tot >= W(G.floor)) {
+    const free = Math.floor((S.cap - weight(G.pocket)) / W(G.floor));
+    const k = Math.min(free, viewRem(G.floor), Math.floor(tot / W(G.floor)));
+    if (k > 0) {
+      G.pocket[G.floor] += k; take(G.floor, k);
+      const used = k * W(G.floor), fromPick = Math.min(pickAcc, used); pickAcc -= fromPick; magAcc = Math.max(0, magAcc - (used - fromPick));
+      clink(1.15); spawnFly(pileSurfacePoint(_a), handPos(_b), G.floor, 1.4, .3);
+    } else { pickAcc = Math.min(pickAcc, W(G.floor)); magAcc = Math.min(magAcc, W(G.floor)); }
+  }
+  $('prompt').textContent = prompt;
+}
+
+// ======== FLOORS / ELEVATOR ========
+function setFloor(f) {
+  if (!floorsBuilt[f]) buildFloor(f);
+  floorsBuilt.forEach((fl, i) => fl && (fl.g.visible = i === f));
+  G.floor = f; scene.fog = new THREE.Fog(new THREE.Color(FLOORS[f].wall).multiplyScalar(.25), 22, 70); scene.background = scene.fog.color;
+  layoutPile(f, true); $('fname').textContent = FLOORS[f].name;
+}
+function openFloors() {
+  const box = $('flbtns'); box.textContent = '';
+  FLOORS.forEach((F, i) => {
+    const b = document.createElement('button'); b.className = 'btn fb' + (i === G.floor ? ' ghost' : '');
+    const ok = i < S.floors; b.disabled = !ok || i === G.floor;
+    const a = document.createElement('span'); a.textContent = `${i + 1}. ${F.name.split('· ')[1]}`;
+    const c = document.createElement('span'); c.textContent = ok ? (i === G.floor ? 'You are here' : fint(viewRem(i)) + ' left') : 'Keycard needed';
+    b.append(a, c); b.onclick = () => ride(i); box.append(b);
+  });
+  openOverlay('floors');
+}
+function ride(i) {
+  closeOverlay(); $('fade').style.opacity = 1;
+  setTimeout(() => { setFloor(i); pos.set(ELEV.x - 1, 0, ELEV.z - 1); yaw = Math.PI * .8; $('fade').style.opacity = 0; chime(); toast(FLOORS[i].name); }, 280);
+}
+addEventListener('keydown', e => { if (!$('floors').classList.contains('hidden') && /^Digit[1-5]$/.test(e.code)) { const i = +e.code[5] - 1; if (i < S.floors && i !== G.floor) ride(i); } });
+
+// ======== SKILL TREE UI ========
+const BR = { core: ['#ffc83d', 'Core'], cap: ['#e6a14a', 'Carry'], pick: ['#ffd24d', 'Picking'], dep: ['#4bb3ff', 'Deposit'], move: ['#7ddc6b', 'Movement'], val: ['#ff7ab6', 'Value'], mach: ['#b48cff', 'Machines'], floor: ['#5ff0e0', 'Floors'] };
+const nodeEls = {}; let tx = 0, ty = 0, tsc = 1;
+function buildTree() {
+  const world = $('tworld'), svg = $('tsvg');
+  for (const n of NODES) {
+    const b = document.createElement('button'); b.className = 'n' + (n.max === 1 ? ' key' : ''); b.style.left = n.x * 128 + 'px'; b.style.top = n.y * 92 + 'px'; b.style.setProperty('--bc', BR[n.branch][0]);
+    const t = document.createElement('div'), lv = document.createElement('div'); lv.className = 'lv'; b.append(t, lv);
+    b.onmouseenter = () => info(n); b.onfocus = () => info(n);
+    b.onclick = e => { buy(n, e.shiftKey); info(n); };
+    world.append(b); nodeEls[n.id] = { b, t, lv, lines: [] };
+    for (const r of n.req) { const p = NODE[r], l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      l.setAttribute('x1', p.x * 128); l.setAttribute('y1', p.y * 92); l.setAttribute('x2', n.x * 128); l.setAttribute('y2', n.y * 92); svg.append(l); nodeEls[n.id].lines.push(l); }
+  }
+  $('tlegend').innerHTML = Object.values(BR).slice(1).map(([c, nm]) => `<div><span style="background:${c}"></span>${nm}</div>`).join('');
+  const view = $('tview'); let drag = null;
+  view.addEventListener('pointerdown', e => { if (e.target.closest('.n')) return; drag = [e.clientX - tx, e.clientY - ty]; view.classList.add('drag'); });
+  addEventListener('pointermove', e => { if (drag) { tx = e.clientX - drag[0]; ty = e.clientY - drag[1]; placeTree(); } });
+  addEventListener('pointerup', () => { drag = null; view.classList.remove('drag'); });
+  view.addEventListener('wheel', e => { e.preventDefault(); const k = Math.exp(-e.deltaY * .0012), ns = Math.min(1.6, Math.max(.35, tsc * k));
+    const cx = e.clientX - innerWidth / 2, cy = e.clientY - innerHeight / 2; tx = cx - (cx - tx) * ns / tsc; ty = cy - (cy - ty) * ns / tsc; tsc = ns; placeTree(); }, { passive: false });
+}
+function placeTree() { $('tworld').style.transform = `translate(${tx}px,${ty}px) scale(${tsc})`; }
+function refreshTree() {
+  $('tmoney').textContent = '$' + fmt(G.money);
+  for (const n of NODES) {
+    const E = nodeEls[n.id], lv = G.L[n.id] || 0, vis = nodeVisible(n, G.L), hint = !vis && n.req.every(r => nodeVisible(NODE[r], G.L));
+    E.b.style.display = vis || hint ? '' : 'none';
+    E.lines.forEach(l => { l.style.display = vis || hint ? '' : 'none'; l.classList.toggle('on', lv > 0); });
+    let cls = 'n' + (n.max === 1 ? ' key' : '');
+    if (hint) { cls += ' hint'; E.t.textContent = '?'; E.lv.textContent = ''; }
+    else { E.t.textContent = n.name; E.lv.textContent = lv >= n.max ? (n.max > 1 ? `MAX ${lv}/${n.max}` : 'OWNED') : `$${fmt(nodeCost(n, lv))}` + (n.max > 1 ? ` · ${lv}/${n.max}` : '');
+      cls += lv >= n.max ? ' max' : G.money >= nodeCost(n, lv) ? ' can' : lv > 0 ? ' own' : ''; }
+    E.b.className = cls; E.b.disabled = hint;
+  }
+}
+function info(n) {
+  const box = $('tinfo'); box.textContent = '';
+  if (!nodeVisible(n, G.L)) { const h = document.createElement('h3'); h.textContent = '???'; const p = document.createElement('p'); p.textContent = 'Buy the node before it to reveal this one.'; box.append(h, p); return; }
+  const lv = G.L[n.id] || 0, h = document.createElement('h3'); h.textContent = n.name;
+  const p = document.createElement('p'); p.textContent = n.desc;
+  const l = document.createElement('p'); l.textContent = n.max > 1 ? `Level ${lv} / ${n.max}` : lv ? 'Owned' : 'Not owned';
+  box.append(h, p, l);
+  if (lv < n.max) { const c = nodeCost(n, lv), cp = document.createElement('p'); cp.className = 'cost'; const inc = incomeRate();
+    cp.textContent = `Cost $${fmt(c)}` + (G.money < c && inc > 0 ? ` · ~${eta((c - G.money) / inc)} at current income` : ''); box.append(cp); }
+}
+const eta = s => s < 60 ? Math.ceil(s) + 's' : s < 3600 ? Math.ceil(s / 60) + 'm' : (s / 3600).toFixed(1) + 'h';
+function buy(n, many) {
+  let bought = 0;
+  do { const lv = G.L[n.id] || 0; if (lv >= n.max || !nodeVisible(n, G.L)) break; const c = nodeCost(n, lv); if (G.money < c) break; G.money -= c; G.L[n.id] = lv + 1; bought++; } while (many);
+  if (bought) { S = computeStats(G.L); chime(); if (n.max === 1) toast('Unlocked: ' + n.name); refreshTree(); saveNow(); }
+}
+
+// ======== HUD ========
+function toast(m) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; $('toasts').append(t); setTimeout(() => t.remove(), 2600); while ($('toasts').children.length > 4) $('toasts').firstChild.remove(); }
+function incomeRate() { return earnRing.reduce((a, b) => a + b, 0) / earnRing.length; }
+function addChat(name, color, m) {
+  const d = document.createElement('div');
+  if (name) { const b = document.createElement('b'); b.style.color = color; b.textContent = name + ': '; d.append(b); } else d.style.color = '#b8a888';
+  d.append(document.createTextNode(m)); $('chatlog').append(d); while ($('chatlog').children.length > 9) $('chatlog').firstChild.remove();
+  setTimeout(() => d.classList.add('old'), 9000);
+}
+function hud() {
+  $('mval').textContent = '$' + fmt(G.money);
+  $('minc').textContent = `+$${fmt(incomeRate())}/s` + (team() > 1 ? ` · team bonus ×${team()}` : '');
+  const w = W(G.floor), sp = s => fmt(s / w);
+  $('stats').innerHTML = [['Pick', sp(S.pick) + '/s'], ['Deposit', sp(S.dep) + '/s'], ['Carry', fmt(Math.floor(S.cap / w))], ...(S.magnet ? [['Magnet', sp(S.magnet) + '/s']] : []), ...(S.drones ? [['Drones', `${S.drones} × ${fmt(S.droneRate / W(Math.max(0, lowestDroneFloor())))}/s`]] : []), ['Value', '×' + fmt(S.value * (1 + S.goldChance * 24))]]
+    .map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
+  const tot = FLOORS.reduce((a, f, i) => a + viewRem(i), 0);
+  $('vrem').textContent = fint(tot); $('vbar').style.width = (100 - tot / TOTAL_COINS * 100) + '%';
+  $('flist').innerHTML = FLOORS.map((F, i) => `<span class="${i === G.floor ? 'cur' : ''}">${i + 1}. ${F.name.split('· ')[1]}${i >= S.floors ? ' (locked)' : ''}</span><span class="${i === G.floor ? 'cur' : ''}">${fint(viewRem(i))}</span>`).join('');
+  const pl = $('plist'); pl.textContent = '';
+  if (NET.mode !== 'solo') {
+    const rows = [{ name: G.name + ' (you)', color: G.color, dep: G.deposited, f: G.floor }, ...Object.values(NET.players)];
+    rows.sort((a, b) => b.dep - a.dep).forEach(p => { const r = document.createElement('div'), l = document.createElement('span'), dot = document.createElement('span'), x = document.createElement('span');
+      dot.className = 'd'; dot.style.background = p.color; l.append(dot, document.createTextNode(`${p.name} · F${p.f + 1}`)); x.textContent = fmt(p.dep) + ' banked'; r.append(l, x); pl.append(r); });
+  }
+  const pw = weight(G.pocket); $('ptxt').textContent = `${fint(count(G.pocket))} coins · ${fmt(pw)} / ${fmt(S.cap)} weight`; $('pbar').style.width = Math.min(100, pw / S.cap * 100) + '%';
+  $('hopwrap').classList.toggle('hidden', !S.hopperCap);
+  if (S.hopperCap) { const hw = weight(G.hopper); $('htxt').textContent = `${fint(count(G.hopper))} coins · ${fmt(hw)} / ${fmt(S.hopperCap)}`; $('hbar').style.width = Math.min(100, hw / S.hopperCap * 100) + '%'; }
+  $('room').textContent = NET.mode === 'solo' ? 'Offline' : `Room ${NET.code} · ${team()} player${team() > 1 ? 's' : ''}`;
+}
+
+// ======== OVERLAYS / INPUT ========
+let overlay = null, playing = false;
+function openOverlay(id) { closeOverlay(true); overlay = id; $(id).classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock(); $('pause').classList.add('hidden'); if (id === 'tree') { refreshTree(); } }
+function closeOverlay(silent) { if (overlay) $(overlay).classList.add('hidden'); overlay = null; if (!silent && playing) lock(); }
+function lock() { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch {} }
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === canvas;
+  if (!locked && playing && !overlay && !chatOpen) $('pause').classList.remove('hidden');
+  if (locked) $('pause').classList.add('hidden');
+  mouseDown = false;
+});
+canvas.addEventListener('mousedown', e => { if (!AC) { try { AC = new AudioContext(); } catch {} } if (!playing) return; if (document.pointerLockElement !== canvas) { lock(); return; } if (e.button === 0) { mouseDown = true; press(); } });
+addEventListener('mouseup', () => mouseDown = false);
+addEventListener('mousemove', e => { if (document.pointerLockElement !== canvas) return; yaw -= e.movementX * sens; pitch = Math.max(-1.45, Math.min(1.45, pitch - e.movementY * sens)); });
+let chatOpen = false;
+function openChat() { chatOpen = true; $('chat').classList.add('open'); $('chatin').classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock(); setTimeout(() => $('chatin').focus(), 0); }
+function closeChat() { chatOpen = false; $('chat').classList.remove('open'); $('chatin').classList.add('hidden'); $('chatin').value = ''; if (playing) lock(); }
+$('chatin').addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.key === 'Enter') { const m = $('chatin').value.trim(); if (m) { if (NET.mode === 'client') NET.host?.send({ t: 'chat', m }); else if (NET.mode === 'host') broadcastChat(G.name, G.color, m); else addChat(G.name, G.color, m); } closeChat(); }
+  else if (e.key === 'Escape') closeChat();
+});
+addEventListener('keydown', e => {
+  if (!playing || e.target.tagName === 'INPUT') return;
+  if (e.code === 'Tab') { e.preventDefault(); if (overlay === 'tree') closeOverlay(); else if (!overlay || overlay === 'floors') openOverlay('tree'); return; }
+  if (e.code === 'Escape' && overlay) { closeOverlay(); return; }
+  if (overlay) return;
+  if ((e.code === 'KeyT' || e.code === 'Enter') && NET.mode !== 'solo') { e.preventDefault(); openChat(); return; }
+  if (e.code === 'KeyM') { muted = !muted; toast(muted ? 'Sound off' : 'Sound on'); }
+  if (e.code === 'KeyE' && !e.repeat) press();
+  keys[e.code] = true;
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDown = false; });
+$('bclose').onclick = () => closeOverlay();
+$('bfclose').onclick = () => closeOverlay();
+$('bresume').onclick = () => { $('pause').classList.add('hidden'); lock(); };
+$('bleave').onclick = () => { saveNow(); leaveRoom(); playing = false; showMenu(); };
+$('bwin').onclick = () => closeOverlay();
+$('brefill').onclick = () => { const r = V.round || 1; V = freshVault(); V.round = r + 1; won = false; floorsBuilt.forEach((f, i) => f && layoutPile(i, true)); sysChat('The vault was refilled — new round!'); closeOverlay(); saveNow(); };
+
+// ======== MENU ========
+const COLORS = ['#ffc83d', '#ff6b6b', '#4bb3ff', '#7ddc6b', '#b48cff', '#ff9f1c', '#5ff0e0', '#ff7ab6'];
+function showMenu(msg) {
+  $('hud').classList.add('hidden'); $('chat').classList.add('hidden'); $('pause').classList.add('hidden'); closeOverlay(true);
+  $('menu').classList.remove('hidden'); $('merr').textContent = msg || '';
+  $('mname').value = G.name; renderColors();
+  $('msave').textContent = G.earned > 0 ? `Your save: $${fmt(G.money)} · ${fint(G.deposited)} coins banked · ${eta(G.time)} played` : 'Progress saves automatically in this browser.';
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+function showMsgAndMenu(m) { saveNow(); leaveRoom(); playing = false; showMenu(m); }
+function renderColors() { const box = $('mcolors'); box.textContent = ''; for (const c of COLORS) { const b = document.createElement('button'); b.style.background = c; b.className = c === G.color ? 'on' : ''; b.onclick = () => { G.color = c; renderColors(); }; b.setAttribute('aria-label', 'Colour ' + c); box.append(b); } }
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b)); for (const t of ['host', 'join', 'solo']) $('t-' + t).classList.toggle('hidden', t !== b.dataset.t); });
+function readName() { G.name = cleanName($('mname').value.trim() || 'Player'); }
+function start() {
+  $('menu').classList.add('hidden'); $('hud').classList.remove('hidden'); $('chat').classList.toggle('hidden', NET.mode === 'solo');
+  playing = true; won = false; S = computeStats(G.L); setFloor(Math.min(G.floor, S.floors - 1)); pos.set(6, 0, 10);
+  floorsBuilt.forEach((f, i) => f && layoutPile(i, true));
+  const pr = $('proom'); pr.textContent = '';
+  if (NET.mode === 'host') {
+    const c = document.createElement('div'); c.className = 'code'; c.textContent = NET.code;
+    const p = document.createElement('p'); p.style.color = 'var(--dim)'; p.textContent = 'Room code — friends pick Join and type it (or open your invite link).' + (NET.pw ? ' Password is on.' : '');
+    const b = document.createElement('button'); b.className = 'btn ghost'; b.textContent = 'Copy invite link';
+    b.onclick = () => { const url = location.href.split('#')[0] + '#' + NET.code; navigator.clipboard?.writeText(url).then(() => b.textContent = 'Copied!', () => b.textContent = url); };
+    pr.append(c, p, b);
+    addChat('', '', `Vault open. Room code ${NET.code}`);
+  }
+  $('pause').classList.remove('hidden'); $('bresume').textContent = 'Click to play';
+}
+$('bsolo').onclick = () => { readName(); leaveRoom(); V = load(VAULT_KEY, freshVault); start(); };
+$('bhost').onclick = async () => {
+  readName(); leaveRoom(); $('merr').textContent = 'Opening your vault…';
+  try { await hostRoom($('hpw').value); V = load(VAULT_KEY, freshVault); start(); }
+  catch (e) { leaveRoom(); $('merr').textContent = 'Could not reach the matchmaking server: ' + (e.type || e.message) + '. You can still play Solo.'; }
+};
+$('bjoin').onclick = async () => {
+  readName(); leaveRoom(); const code = $('jcode').value.trim().toUpperCase();
+  if (!/^[A-Z0-9]{5}$/.test(code)) { $('merr').textContent = 'Room codes have 5 letters/numbers.'; return; }
+  $('merr').textContent = 'Connecting…';
+  try { await joinRoom(code, $('jpw').value); start(); }
+  catch (e) { leaveRoom(); $('merr').textContent = e.message || String(e); }
+};
+if (/^#[A-Z0-9]{5}$/i.test(location.hash)) { $('jcode').value = location.hash.slice(1).toUpperCase(); document.querySelector('.tabs button[data-t=join]').click(); }
+
+// ======== SAVE LOOP ========
+function saveNow() { store(SAVE_KEY, G); if (NET.mode !== 'client') store(VAULT_KEY, V); }
+addEventListener('beforeunload', saveNow);
+
+// ======== MAIN LOOPS ========
+let last = performance.now(), econLast = performance.now(), secT = 0, saveT = 0;
+setInterval(() => {
+  const now = performance.now(), dt = Math.min(120, (now - econLast) / 1000); econLast = now;
+  if (!playing) return;
+  econTick(dt); netTick();
+  secT += dt; if (secT >= 1) { secT = 0; earnRing[earnIdx = (earnIdx + 1) % earnRing.length] = earnNow; earnNow = 0; }
+  saveT += dt; if (saveT > 5) { saveT = 0; saveNow(); }
+  if (!won && FLOORS.every((f, i) => viewRem(i) <= 0) && !count(G.pocket) && !count(G.hopper)) {
+    won = true; $('wtxt').textContent = `All ${fint(TOTAL_COINS)} coins are out of the vault. You banked ${fint(G.deposited)} of them and earned $${fmt(G.earned)} in ${eta(G.time)}.`;
+    $('wrefill').classList.toggle('hidden', NET.mode === 'client'); openOverlay('win'); chime();
+  }
+  if (overlay === 'tree') refreshTree();
+}, 100);
+
+const fwd = new THREE.Vector3(), right = new THREE.Vector3(), tmp = new THREE.Vector3();
+function move(dt) {
+  if (overlay || chatOpen) return;
+  const sp = S.speed * (keys.ShiftLeft || keys.ShiftRight ? S.sprint : 1);
+  fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw)); right.set(-fwd.z, 0, fwd.x);
+  tmp.set(0, 0, 0);
+  if (keys.KeyW || keys.ArrowUp) tmp.add(fwd); if (keys.KeyS || keys.ArrowDown) tmp.sub(fwd);
+  if (keys.KeyD || keys.ArrowRight) tmp.add(right); if (keys.KeyA || keys.ArrowLeft) tmp.sub(right);
+  if (tmp.lengthSq()) pos.addScaledVector(tmp.normalize(), sp * dt);
+  if (keys.Space && py <= 0) vy = 5.5;
+  vy -= 16 * dt; py = Math.max(0, py + vy * dt); if (py <= 0) vy = 0;
+  // collisions
+  const lim = ROOM - .7; pos.x = Math.max(-lim, Math.min(lim, pos.x)); pos.z = Math.max(-lim, Math.min(lim, pos.z));
+  const pr = curPile() * .82 + .3, dx = pos.x, dz = pos.z - PILE_Z, d = Math.hypot(dx, dz);
+  if (pr > .6 && d < pr && py < (floorsBuilt[G.floor]?.H || 3) * pileScale(G.floor) * .6) { pos.x = dx / (d || 1) * pr; pos.z = PILE_Z + dz / (d || 1) * pr; }
+  const sx = 2.1, sz = 1.5; if (Math.abs(pos.x - STATION.x) < sx && Math.abs(pos.z - STATION.z) < sz) { const ox = sx - Math.abs(pos.x - STATION.x), oz = sz - Math.abs(pos.z - STATION.z); if (ox < oz) pos.x += Math.sign(pos.x - STATION.x || 1) * ox; else pos.z += Math.sign(pos.z - STATION.z) * oz; }
+}
+const droneT = { t: 0 };
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  if (playing) {
+    move(dt); if (!overlay && !chatOpen) interact(dt); else $('prompt').textContent = '';
+    camera.position.set(pos.x, 1.62 + py, pos.z); camera.rotation.set(pitch, yaw, 0, 'YXZ');
+    layoutPile(G.floor);
+    // hopper fill visual
+    const fl = floorsBuilt[G.floor];
+    if (fl) { const h = S.hopperCap ? weight(G.hopper) / S.hopperCap : 0; fl.fill.visible = h > .002; const k = Math.min(1, h); fl.fill.position.y = 1.65 + k * 1.4; const r = .4 + k * 1.0; fl.fill.scale.set(r, r, r); fl.fill.material.color.setHex(FLOORS[G.floor].coin); }
+    // drones
+    const df = lowestDroneFloor(), nd = df === G.floor ? Math.min(S.drones, 12) : 0; droneT.t += dt;
+    while (droneMeshes.length < nd) droneMeshes.push(droneMesh());
+    droneMeshes.forEach((m, k) => { m.visible = k < nd; if (!m.visible) return; const ph = (droneT.t * .25 + k / Math.max(1, nd)) % 1, tri = ph < .5 ? ph * 2 : 2 - ph * 2, e = tri * tri * (3 - 2 * tri);
+      const a = k * 2.4, pr = curPile() * .7; const px = Math.cos(a) * pr, pz = PILE_Z + Math.sin(a) * pr;
+      m.position.set(px + (STATION.x + (k % 3 - 1) * .6 - px) * e, 2.4 + Math.sin(droneT.t * 3 + k) * .25 + Math.sin(e * Math.PI) * 2, pz + (STATION.z + 1 - pz) * e);
+      m.rotation.y = Math.atan2(STATION.x - px, STATION.z - pz) + (ph < .5 ? 0 : Math.PI); });
+    // avatars
+    for (const [id, p] of Object.entries(NET.players)) {
+      if (p.f !== G.floor) { if (avatars[id]) avatars[id].g.visible = false; continue; }
+      const a = avatar(id, p); a.g.visible = true; a.tgt.set(p.p[0], 0, p.p[2]); a.g.position.lerp(a.tgt, Math.min(1, dt * 10));
+      let dr = p.ry - a.ry; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); a.ry += dr * Math.min(1, dt * 10); a.g.rotation.y = a.ry + Math.PI;
+    }
+    for (const id of Object.keys(avatars)) if (!NET.players[id]) dropAvatar(id);
+    hud();
+  } else { // menu backdrop: slow orbit
+    if (!floorsBuilt[G.floor]) setFloor(G.floor < 5 ? G.floor : 0);
+    const t = now / 1000 * .08; camera.position.set(Math.cos(t) * 15, 6, PILE_Z + Math.sin(t) * 15); camera.lookAt(0, 1.5, PILE_Z);
+  }
+  for (const c of fly) { if (c.t >= 1) continue; c.t = Math.min(1, c.t + dt / c.d); const t = c.t; c.m.position.lerpVectors(c.a, c.b, t); c.m.position.y += Math.sin(t * Math.PI) * c.h; c.m.rotation.x += dt * 12; c.m.rotation.z += dt * 7; if (t >= 1) c.m.visible = false; }
+  renderer.render(scene, camera);
+}
+buildTree(); placeTree(); showMenu(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
