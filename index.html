@@ -90,7 +90,6 @@ input.t:focus{outline:2px solid var(--gold);outline-offset:1px}
 .n.can{border-color:var(--gold);color:var(--ink);box-shadow:0 0 14px rgba(255,200,61,.4)}
 .n.own{border-color:var(--bc);color:var(--ink);background:color-mix(in srgb,var(--bc) 18%,#1a1209)}
 .n.max{border-color:var(--bc);background:color-mix(in srgb,var(--bc) 40%,#1a1209);color:#fff}
-.n.best{box-shadow:0 0 0 2px #9dff8a,0 0 18px rgba(157,255,138,.45)}
 .n.hint{color:#6a5838;border-style:dashed;cursor:default;font-size:20px}
 .n:focus-visible{outline:2px solid #fff}
 #thead{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:16px 22px;pointer-events:none}
@@ -179,7 +178,7 @@ input.t:focus{outline:2px solid var(--gold);outline-offset:1px}
 
 <div id="tree" class="ov hidden">
   <div id="tview"><div id="tworld"><svg id="tsvg"></svg></div></div>
-  <div id="thead"><div><div id="tmoney">$0</div><div style="color:var(--dim);font-size:13px">★ = best value right now · Click to buy · Shift+click buys as many as you can · drag to pan · wheel to zoom</div></div><button class="btn ghost" id="bclose">Close (Tab / Esc)</button></div>
+  <div id="thead"><div><div id="tmoney">$0</div><div style="color:var(--dim);font-size:13px">Click to buy · Shift+click buys as many as you can · drag to pan · wheel to zoom</div></div><button class="btn ghost" id="bclose">Close (Tab / Esc)</button></div>
   <div id="tlegend"></div>
   <div id="tinfo" class="card"><h3>Skill tree</h3><p>Hover a node to see what it does.</p></div>
 </div>
@@ -331,7 +330,7 @@ async function getIce() {
 }
 const PREFIX = 'mcvault-v1-';
 const PROTO = 1;
-const BUILD = 'f767cc8';
+const BUILD = '8cff7ab';
 const ROOM = 22, PILE_Z = 2, STATION = new THREE.Vector3(0, 0, -17), ELEV = new THREE.Vector3(16.5, 0, 15.5);
 
 const $ = id => document.getElementById(id);
@@ -822,9 +821,7 @@ function refreshTree() {
       cls += lv >= n.max ? ' max' : G.money >= nodeCost(n, lv) ? ' can' : lv > 0 ? ' own' : ''; }
     E.b.className = cls; E.b.disabled = hint;
   }
-  // mark the 3 best-value buys (income gain per $) among visible, not-maxed nodes
-  const cand = NODES.filter(n => n.branch !== 'floor' && nodeVisible(n, G.L) && (G.L[n.id] || 0) < n.max).map(n => [n, gainOf(n) / nodeCost(n, G.L[n.id] || 0)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  for (const [n] of cand) { const E = nodeEls[n.id]; E.b.className += ' best'; E.lv.textContent = '★ ' + E.lv.textContent; }
+
 }
 function info(n) {
   const box = $('tinfo'); box.textContent = '';
@@ -834,24 +831,8 @@ function info(n) {
   const l = document.createElement('p'); l.textContent = n.max > 1 ? `Level ${lv} / ${n.max}` : lv ? 'Owned' : 'Not owned';
   box.append(h, p, l);
   if (lv < n.max) { const c = nodeCost(n, lv), cp = document.createElement('p'); cp.className = 'cost'; const inc = incomeRate();
-    cp.textContent = `Cost $${fmt(c)}` + (G.money < c && inc > 0 ? ` · ~${eta((c - G.money) / inc)} at current income` : ''); box.append(cp);
-    const g = gainOf(n), gp = document.createElement('p'); gp.style.color = g > .1 ? '#9dff8a' : g > .02 ? 'var(--ink)' : 'var(--dim)';
-    gp.textContent = n.branch === 'floor' ? 'Opens a richer floor (see coin worth vs weight).' : `≈ +${(g * 100).toFixed(g < .1 ? 1 : 0)}% income right now` + (g < .02 ? ' (not your bottleneck yet)' : ''); box.append(gp); }
+    cp.textContent = `Cost $${fmt(c)}` + (G.money < c && inc > 0 ? ` · ~${eta((c - G.money) / inc)} at current income` : ''); box.append(cp); }
 }
-// Rough model of money/s for a set of levels, used to rate upgrades and find the bottleneck
-function model(Lx) {
-  const St = computeStats(Lx), f = Math.min(G.floor, FLOORS.length - 1), w = W(f);
-  const s = pileScale(f), pr = pileDims(f).R * s, walk = Math.max(3, 19 - pr - St.reach);
-  const tWalk = 2 * walk / (St.speed * St.sprint) + 1.5, cap = Math.max(St.cap, w), pickEff = St.pick + St.magnet * .5;
-  const trip = cap / (tWalk + cap / pickEff);
-  const rate = St.hopperCap ? Math.min(trip, St.dep) : cap / (tWalk + cap / pickEff + cap / St.dep);
-  const vm = St.value * (1 + St.goldChance * 24) * team();
-  const df = lowestDroneFloor();
-  const drones = St.drones && df >= 0 ? St.drones * St.droneRate / W(df) * FLOORS[df].val * vm : 0;
-  const parts = { walk: tWalk, pick: cap / pickEff, dep: cap / St.dep };
-  return { inc: rate / w * FLOORS[f].val * vm + drones, trip: trip / w, dep: St.dep / w, hopper: !!St.hopperCap, parts };
-}
-function gainOf(n) { const lv = G.L[n.id] || 0; if (lv >= n.max) return 0; const a = model(G.L).inc; const b = model({ ...G.L, [n.id]: lv + 1 }).inc; return a > 0 ? (b - a) / a : 0; }
 const eta = s => s < 60 ? Math.ceil(s) + 's' : s < 3600 ? Math.ceil(s / 60) + 'm' : (s / 3600).toFixed(1) + 'h';
 function buy(n, many) {
   let bought = 0;
@@ -868,20 +849,12 @@ function addChat(name, color, m) {
   d.append(document.createTextNode(m)); $('chatlog').append(d); while ($('chatlog').children.length > 9) $('chatlog').firstChild.remove();
   setTimeout(() => d.classList.add('old'), 9000);
 }
-let bnT = 0, bnTxt = '';
-function bottleneck() {
-  if (performance.now() - bnT < 1000) return bnTxt; bnT = performance.now();
-  const m = model(G.L); let t;
-  if (m.hopper) t = m.trip > m.dep * 1.05 ? `Limit: <b>deposit</b> (slot ${fmt(m.dep)}/s, you bring ${fmt(m.trip)}/s)` : `Limit: <b>picking/carrying</b> (you bring ${fmt(m.trip)}/s, slot takes ${fmt(m.dep)}/s)`;
-  else { const p = m.parts, k = Object.entries(p).sort((a, b) => b[1] - a[1])[0][0]; t = `Most of each trip: <b>${k === 'walk' ? 'walking' : k === 'pick' ? 'picking' : 'depositing'}</b>`; }
-  return bnTxt = `<span style="grid-column:1/-1;margin-top:4px;color:#9dff8a">${t}</span>`;
-}
 function hud() {
   $('mval').textContent = '$' + fmt(G.money);
   $('minc').textContent = `+$${fmt(incomeRate())}/s` + (players() > 1 ? ` · team bonus ×${team()}` : '');
   const w = W(G.floor), sp = s => fmt(s / w);
   $('stats').innerHTML = [['Pick', sp(S.pick) + '/s'], ['Deposit', sp(S.dep) + '/s'], ['Carry', fmt(Math.floor(S.cap / w))], ...(S.magnet ? [['Magnet', sp(S.magnet) + '/s']] : []), ...(S.drones ? [['Drones', `${S.drones} × ${fmt(S.droneRate / W(Math.max(0, lowestDroneFloor())))}/s`]] : []), ['Value', '×' + fmt(S.value * (1 + S.goldChance * 24))], ['Synergy', '+' + Math.round((S.synergy - 1) * 100) + '% speed']]
-    .map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('') + bottleneck();
+    .map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
   const tot = FLOORS.reduce((a, f, i) => a + viewRem(i), 0);
   $('vrem').textContent = fint(tot); $('vbar').style.width = (100 - tot / TOTAL_COINS * 100) + '%';
   $('flist').innerHTML = FLOORS.map((F, i) => `<span class="${i === G.floor ? 'cur' : ''}">${i + 1}. ${F.name.split('· ')[1]}${i >= openCount() ? ' (locked)' : ''}</span><span class="${i === G.floor ? 'cur' : ''}">${fint(viewRem(i))}</span>`).join('');
