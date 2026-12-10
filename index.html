@@ -167,6 +167,7 @@ input.t:focus{outline:2px solid var(--gold);outline-offset:1px}
       <kbd>T / Enter</kbd><span>Chat</span>
       <kbd>M</kbd><span>Mute sounds</span>
       <kbd>G</kbd><span>Low graphics (if the game stutters)</span>
+      <kbd>[ ]  or  - =</kbd><span>Mouse sensitivity</span>
     </div>
     <div class="row"><button class="btn" id="bresume">Click to play</button></div>
     <div class="row"><button class="btn ghost" id="bleave">Leave to menu</button></div>
@@ -480,7 +481,7 @@ function layoutPile(i, force) {
 
 // ======== PLAYER ========
 const pos = new THREE.Vector3(6, 0, 10); let yaw = Math.PI * .85, pitch = -.15, vy = 0, py = 0;
-const keys = {}; let mouseDown = false, sens = 0.0022;
+const keys = {}; let mouseDown = false, sens = 0.0022; try { sens = +localStorage.getItem('mcv-sens') || sens; } catch {}
 function curPile() { const fl = floorsBuilt[G.floor]; return fl ? fl.R * pileScale(G.floor) : 0; }
 
 // ======== EFFECTS ========
@@ -851,16 +852,29 @@ function hud() {
 let overlay = null, playing = false;
 function openOverlay(id) { closeOverlay(true); overlay = id; $(id).classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock(); $('pause').classList.add('hidden'); if (id === 'tree') { refreshTree(); } }
 function closeOverlay(silent) { if (overlay) $(overlay).classList.add('hidden'); overlay = null; if (!silent && playing) lock(); }
-function lock() { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch {} }
+function lock() {
+  // Raw (unadjusted) mouse input avoids Chrome's pointer-lock jumps on fast flicks; fall back if unsupported.
+  const plain = () => { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch {} };
+  try { const p = canvas.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(plain); else if (!p) {} } catch { plain(); }
+}
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
   if (!locked && playing && !overlay && !chatOpen) $('pause').classList.remove('hidden');
-  if (locked) $('pause').classList.add('hidden');
+  if (locked) { $('pause').classList.add('hidden'); skipMove = 2; lastMX = lastMY = 0; }
   mouseDown = false;
 });
 canvas.addEventListener('mousedown', e => { if (!AC) { try { AC = new AudioContext(); } catch {} } if (!playing) return; if (document.pointerLockElement !== canvas) { lock(); return; } if (e.button === 0) { mouseDown = true; press(); } });
 addEventListener('mouseup', () => mouseDown = false);
-addEventListener('mousemove', e => { if (document.pointerLockElement !== canvas) return; yaw -= e.movementX * sens; pitch = Math.max(-1.45, Math.min(1.45, pitch - e.movementY * sens)); });
+let lastMX = 0, lastMY = 0, skipMove = 0;
+addEventListener('mousemove', e => {
+  if (document.pointerLockElement !== canvas) return;
+  const mx = e.movementX, my = e.movementY;
+  if (skipMove > 0) { skipMove--; return; }
+  // drop the bogus spikes some browsers report during fast turns
+  if ((Math.abs(mx) > 200 && Math.abs(mx) > 6 * Math.abs(lastMX) + 60) || (Math.abs(my) > 200 && Math.abs(my) > 6 * Math.abs(lastMY) + 60)) return;
+  lastMX = mx; lastMY = my;
+  yaw -= mx * sens; pitch = Math.max(-1.45, Math.min(1.45, pitch - my * sens));
+});
 let chatOpen = false;
 function openChat() { chatOpen = true; $('chat').classList.add('open'); $('chatin').classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock(); setTimeout(() => $('chatin').focus(), 0); }
 function closeChat() { chatOpen = false; $('chat').classList.remove('open'); $('chatin').classList.add('hidden'); $('chatin').value = ''; if (playing) lock(); }
@@ -876,6 +890,7 @@ addEventListener('keydown', e => {
   if (overlay) return;
   if ((e.code === 'KeyT' || e.code === 'Enter') && NET.mode !== 'solo') { e.preventDefault(); openChat(); return; }
   if (e.code === 'KeyM') { muted = !muted; toast(muted ? 'Sound off' : 'Sound on'); }
+  if (e.code === 'BracketLeft' || e.code === 'BracketRight' || e.code === 'Minus' || e.code === 'Equal') { sens = Math.min(.01, Math.max(.0004, sens * (e.code === 'BracketRight' || e.code === 'Equal' ? 1.15 : 1 / 1.15))); try { localStorage.setItem('mcv-sens', sens); } catch {} toast('Mouse sensitivity ' + Math.round(sens / .0022 * 100) + '%'); }
   if (e.code === 'KeyG') { lowGfx = !lowGfx; try { localStorage.setItem('mcv-lowgfx', lowGfx ? '1' : '0'); } catch {} applyGfx(); resize(); toast(lowGfx ? 'Low graphics: on' : 'Low graphics: off'); }
   if (e.code === 'KeyE' && !e.repeat) press();
   keys[e.code] = true;
