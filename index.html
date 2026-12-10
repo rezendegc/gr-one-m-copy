@@ -132,7 +132,7 @@ input.t:focus{outline:2px solid var(--gold);outline-offset:1px}
   <div id="bags" class="hud-box">
     <div class="r"><span>Pocket</span><span id="ptxt">0 / 10</span></div>
     <div class="bar"><i id="pbar"></i></div>
-    <div id="hopwrap" class="hidden"><div class="r"><span>Hopper (draining)</span><span id="htxt"></span></div>
+    <div id="hopwrap" class="hidden"><div class="r"><span id="hlbl">Hopper (draining)</span><span id="htxt"></span></div>
     <div class="bar" id="hopbar"><i id="hbar"></i></div></div>
   </div>
 </div>
@@ -708,7 +708,22 @@ function interact(dt) {
   const fl = floorsBuilt[G.floor];
   if (n === 'elev') prompt = 'E — Ride the elevator';
   else if (n === 'station') {
-    if (S.hopperCap) { prompt = count(G.pocket) ? 'E / Click — Dump pocket into hopper' : 'Hopper is feeding the slot'; if (act) dumpHopper(); }
+    if (S.hopperCap) {
+      const roomLeft = S.hopperCap - weight(G.hopper);
+      const full = count(G.pocket) > 0 && weight(G.pocket) > roomLeft + 1e-9; // hopper can't take the whole pocket
+      if (!count(G.pocket)) prompt = 'Hopper is feeding the slot';
+      else if (!full) prompt = 'E / Click — Dump pocket into hopper';
+      else prompt = 'Hopper full — hold E to also feed coins by hand';
+      if (act) {
+        dumpHopper();
+        if (full && count(G.pocket)) { // hand-feeding alongside the hopper, at half the deposit speed
+          depAcc += S.dep * .5 * dt; const r = drain(G.pocket, depAcc); depAcc -= r.spent;
+          r.moved.forEach((k, f) => { if (k) { bank(f, k); clink(); spawnFly(handPos(_a), _b.set((Math.random() - .5) * .6, 1.5, STATION.z + .5), f, .5, .22); } });
+          if (!count(G.pocket)) depAcc = 0;
+          else { const hw = G.pocket.reduce((m, c, i) => c ? Math.max(m, W(i)) : m, 1); if (hw > 1 && S.dep * .5 < hw * 2) prompt = `Feeding a heavy coin by hand… ${Math.min(99, Math.floor(depAcc / hw * 100))}%`; }
+        }
+      } else depAcc = Math.min(depAcc, 1);
+    }
     else {
       prompt = count(G.pocket) ? 'Hold E / Click — Deposit coins one by one' : 'Pocket empty — go pick coins';
       if (act && count(G.pocket)) {
@@ -845,7 +860,7 @@ function hud() {
   }
   const pw = weight(G.pocket); $('ptxt').textContent = `${fint(count(G.pocket))} coins · ${fmt(pw)} / ${fmt(S.cap)} weight`; $('pbar').style.width = Math.min(100, pw / S.cap * 100) + '%';
   $('hopwrap').classList.toggle('hidden', !S.hopperCap);
-  if (S.hopperCap) { const hw = weight(G.hopper); $('htxt').textContent = `${fint(count(G.hopper))} coins · ${fmt(hw)} / ${fmt(S.hopperCap)}`; $('hbar').style.width = Math.min(100, hw / S.hopperCap * 100) + '%'; }
+  if (S.hopperCap) { const hw = weight(G.hopper); $('hbar').style.background = hw >= S.hopperCap * .98 ? 'linear-gradient(90deg,#ff6b4a,#ffb04a)' : ''; $('htxt').textContent = `${fint(count(G.hopper))} coins · ${fmt(hw)} / ${fmt(S.hopperCap)}`; $('hbar').style.width = Math.min(100, hw / S.hopperCap * 100) + '%'; $('hlbl').textContent = hw >= S.hopperCap * .98 ? 'Hopper FULL — upgrade Deposit speed' : 'Hopper (draining)'; }
   $('room').textContent = (NET.mode === 'solo' ? 'Offline' : `Room ${NET.code} · ${players()} player${players() > 1 ? 's' : ''}`) + ` · ${fps} fps` + (NET.mode === 'client' && NET.rtt ? ` · ${NET.rtt} ms${NET.link ? ' ' + NET.link : ''}` : '');
 }
 
