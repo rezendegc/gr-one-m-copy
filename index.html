@@ -90,6 +90,7 @@ input.t:focus{outline:2px solid var(--gold);outline-offset:1px}
 .n.can{border-color:var(--gold);color:var(--ink);box-shadow:0 0 14px rgba(255,200,61,.4)}
 .n.own{border-color:var(--bc);color:var(--ink);background:color-mix(in srgb,var(--bc) 18%,#1a1209)}
 .n.max{border-color:var(--bc);background:color-mix(in srgb,var(--bc) 40%,#1a1209);color:#fff}
+.n.best{box-shadow:0 0 0 2px #9dff8a,0 0 18px rgba(157,255,138,.45)}
 .n.hint{color:#6a5838;border-style:dashed;cursor:default;font-size:20px}
 .n:focus-visible{outline:2px solid #fff}
 #thead{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:16px 22px;pointer-events:none}
@@ -177,7 +178,7 @@ input.t:focus{outline:2px solid var(--gold);outline-offset:1px}
 
 <div id="tree" class="ov hidden">
   <div id="tview"><div id="tworld"><svg id="tsvg"></svg></div></div>
-  <div id="thead"><div><div id="tmoney">$0</div><div style="color:var(--dim);font-size:13px">Click to buy · Shift+click buys as many as you can · drag to pan · wheel to zoom</div></div><button class="btn ghost" id="bclose">Close (Tab / Esc)</button></div>
+  <div id="thead"><div><div id="tmoney">$0</div><div style="color:var(--dim);font-size:13px">★ = best value right now · Click to buy · Shift+click buys as many as you can · drag to pan · wheel to zoom</div></div><button class="btn ghost" id="bclose">Close (Tab / Esc)</button></div>
   <div id="tlegend"></div>
   <div id="tinfo" class="card"><h3>Skill tree</h3><p>Hover a node to see what it does.</p></div>
 </div>
@@ -193,9 +194,9 @@ input.t:focus{outline:2px solid var(--gold);outline-offset:1px}
 const FLOORS = [
   { name: 'Floor 1 · Copper Hall',    coins: 100000, val: 1,    w: 1,   wall: 0x6b3f22, light: 0xffb070, coin: 0xd08040 },
   { name: 'Floor 2 · Silver Gallery', coins: 150000, val: 6,    w: 3,   wall: 0x4a5560, light: 0xcfe0ff, coin: 0xd8dde6 },
-  { name: 'Floor 3 · Gold Reserve',   coins: 200000, val: 30,   w: 8,  wall: 0x5a4a1a, light: 0xffd860, coin: 0xffc830 },
-  { name: 'Floor 4 · Emerald Deep',   coins: 250000, val: 150,  w: 20,  wall: 0x1f4a3a, light: 0x80ffc0, coin: 0x40e090 },
-  { name: 'Floor 5 · Obsidian Core',  coins: 300000, val: 800, w: 50, wall: 0x241a2e, light: 0xc890ff, coin: 0xb070ff },
+  { name: 'Floor 3 · Gold Reserve',   coins: 200000, val: 30,   w: 10, wall: 0x5a4a1a, light: 0xffd860, coin: 0xffc830 },
+  { name: 'Floor 4 · Emerald Deep',   coins: 250000, val: 150,  w: 30,  wall: 0x1f4a3a, light: 0x80ffc0, coin: 0x40e090 },
+  { name: 'Floor 5 · Obsidian Core',  coins: 300000, val: 800, w: 90, wall: 0x241a2e, light: 0xc890ff, coin: 0xb070ff },
 ];
 const TOTAL_COINS = FLOORS.reduce((a, f) => a + f.coins, 0);
 
@@ -227,10 +228,10 @@ const NODE_ROWS = [
   // Deposit (east)
   ['dep1', 'Quick Hands', 'Deposit speed +30% per level.', 1, 0, ['hands'], 10, 20, 1.32, 'dep'],
   ['hopper', 'Hopper', 'Dump your whole pocket in one press; the hopper feeds the slot one coin at a time, even while you walk away.', 2, 0, ['dep1'], 1, 2500, 1, 'dep'],
-  ['hop1', 'Bigger Hopper', 'Hopper capacity +50% per level.', 2, 1, ['hopper'], 10, 5000, 1.35, 'dep'],
+  ['hop1', 'Bigger Hopper', 'Hopper capacity +50% per level. Buffer only: does not speed up depositing.', 2, 1, ['hopper'], 10, 5000, 1.35, 'dep'],
   ['chute2', 'Chute Mk II', 'Deposit speed ×3.', 3, 0, ['hopper'], 1, 25e3, 1, 'dep'],
   ['rails', 'Oiled Rails', 'Deposit speed +20% per level.', 4, 0, ['chute2'], 10, 220e3, 1.36, 'dep'],
-  ['silo', 'Silo Hopper', 'Hopper capacity ×5.', 4, 1, ['rails'], 1, 8e6, 1, 'dep'],
+  ['silo', 'Silo Hopper', 'Hopper capacity ×5. Buffer only: does not speed up depositing.', 4, 1, ['rails'], 1, 8e6, 1, 'dep'],
   ['twin', 'Twin Chute', 'Deposit speed ×2 (two coins per click).', 5, 0, ['rails'], 1, 5e6, 1, 'dep'],
   ['counter', 'Counting Machine', 'Deposit speed +25% per level.', 6, 0, ['twin'], 10, 40e6, 1.38, 'dep'],
   ['tube', 'Pneumatic Tube', 'Deposit speed ×5.', 7, 0, ['counter'], 1, 3e9, 1, 'dep'],
@@ -263,23 +264,26 @@ const NODE_ROWS = [
 
   // Floors (north-west)
   ['f2', 'Keycard: Floor 2', 'Unlocks the Silver Gallery. Coins there are worth 6 but weigh 3×. Opens for free once every floor above it is empty.', -1, -1, ['hands'], 1, 25e3, 1, 'floor'],
-  ['f3', 'Keycard: Floor 3', 'Unlocks the Gold Reserve. Coins there are worth 30 but weigh 8×. Opens for free once every floor above it is empty.', -2, -2, ['f2'], 1, 400e3, 1, 'floor'],
-  ['f4', 'Keycard: Floor 4', 'Unlocks the Emerald Deep. Coins there are worth 150 but weigh 20×. Opens for free once every floor above it is empty.', -3, -3, ['f3'], 1, 15e6, 1, 'floor'],
-  ['f5', 'Keycard: Floor 5', 'Unlocks the Obsidian Core. Coins there are worth 800 but weigh 50×. Opens for free once every floor above it is empty.', -4, -4, ['f4'], 1, 300e6, 1, 'floor'],
+  ['f3', 'Keycard: Floor 3', 'Unlocks the Gold Reserve. Coins there are worth 30 but weigh 10×. Opens for free once every floor above it is empty.', -2, -2, ['f2'], 1, 400e3, 1, 'floor'],
+  ['f4', 'Keycard: Floor 4', 'Unlocks the Emerald Deep. Coins there are worth 150 but weigh 30×. Opens for free once every floor above it is empty.', -3, -3, ['f3'], 1, 15e6, 1, 'floor'],
+  ['f5', 'Keycard: Floor 5', 'Unlocks the Obsidian Core. Coins there are worth 800 but weigh 90×. Opens for free once every floor above it is empty.', -4, -4, ['f4'], 1, 300e6, 1, 'floor'],
 ];
 const NODES = NODE_ROWS.map(r => ({ id: r[0], name: r[1], desc: r[2], x: r[3], y: r[4], req: r[5], max: r[6], cost: r[7], g: r[8], branch: r[9] }));
 const NODE = Object.fromEntries(NODES.map(n => [n.id, n]));
-function nodeCost(n, lvl) { return Math.ceil(n.cost * Math.pow(n.g, lvl)); }
+const SYNERGY = 0.01; const DEP_BASE = 12; const COST_K = 0.45; // +1% picking, deposit and drone speed per upgrade level owned
+function nodeCost(n, lvl) { const k = n.cost < 1 ? 1 : Math.max(1, Math.pow(n.cost / 2000, COST_K)); return Math.ceil(n.cost * k * Math.pow(n.g, lvl)); }
 function nodeVisible(n, L) { return n.req.every(r => (L[r] || 0) > 0); }
 
 function computeStats(L) {
+  const levels = Object.values(L).reduce((a, b) => a + b, 0) - 1; // every upgrade level bought anywhere
+  const synergy = 1 + SYNERGY * levels;
   const l = k => L[k] || 0, h = k => (L[k] ? 1 : 0);
   const m = (k, x) => (L[k] ? x : 1);
   const cap = Math.floor((10 + 5 * l('pocket1') + 25 * l('seams') + 120 * l('pouches') + 600 * l('cartx'))
     * m('bag', 2) * m('backpack', 2.5) * m('cart', 4) * m('hauler', 5));
-  const pick = 3 * (1 + .25 * l('pick1')) * (1 + .2 * l('grip')) * (1 + .2 * l('edge')) * (1 + .25 * l('hydra'))
+  const pick = synergy * 3 * (1 + .25 * l('pick1')) * (1 + .2 * l('grip')) * (1 + .2 * l('edge')) * (1 + .25 * l('hydra'))
     * m('scoop', 2.5) * m('shovel', 3) * m('excav', 4) * m('bucket', 5);
-  const dep = 3 * (1 + .3 * l('dep1')) * (1 + .2 * l('rails')) * (1 + .25 * l('counter'))
+  const dep = synergy * DEP_BASE * (1 + .3 * l('dep1')) * (1 + .2 * l('rails')) * (1 + .25 * l('counter'))
     * m('chute2', 3) * m('twin', 2) * m('tube', 5);
   const hopperCap = h('hopper') ? Math.floor(200 * (1 + .5 * l('hop1')) * m('silo', 5) + 3 * cap) : 0;
   const speed = 4.2 * (1 + .08 * l('move1')) * (1 + .08 * l('spikes')) * m('jet', 1.5);
@@ -288,11 +292,11 @@ function computeStats(L) {
   const magnet = h('magnet') ? pick * (.3 + .15 * l('mag1')) * m('electro', 3) * m('well', 4) : 0;
   const magRange = h('magnet') ? 4 + l('mag1') : 0;
   const drones = h('drone') ? 1 + l('fleet') : 0;
-  const droneRate = 1.5 * (1 + .3 * l('rotors')) * m('dronemk2', 4) * m('swarm', 5);
+  const droneRate = synergy * 1.5 * (1 + .3 * l('rotors')) * m('dronemk2', 4) * m('swarm', 5);
   const value = (1 + .2 * l('rag')) * (1 + .2 * l('apprais')) * (1 + .25 * l('market')) * m('polish', 2) * m('assay', 3) * m('mint', 5);
   const goldChance = .005 * l('golden');
   const floors = 1 + h('f2') + h('f3') + h('f4') + h('f5');
-  return { cap, pick, dep, hopperCap, speed, sprint, reach, magnet, magRange, drones, droneRate, value, goldChance, floors };
+  return { synergy, levels, cap, pick, dep, hopperCap, speed, sprint, reach, magnet, magRange, drones, droneRate, value, goldChance, floors };
 }
 /*DATA-END*/
 
@@ -816,6 +820,9 @@ function refreshTree() {
       cls += lv >= n.max ? ' max' : G.money >= nodeCost(n, lv) ? ' can' : lv > 0 ? ' own' : ''; }
     E.b.className = cls; E.b.disabled = hint;
   }
+  // mark the 3 best-value buys (income gain per $) among visible, not-maxed nodes
+  const cand = NODES.filter(n => n.branch !== 'floor' && nodeVisible(n, G.L) && (G.L[n.id] || 0) < n.max).map(n => [n, gainOf(n) / nodeCost(n, G.L[n.id] || 0)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  for (const [n] of cand) { const E = nodeEls[n.id]; E.b.className += ' best'; E.lv.textContent = '★ ' + E.lv.textContent; }
 }
 function info(n) {
   const box = $('tinfo'); box.textContent = '';
@@ -825,8 +832,24 @@ function info(n) {
   const l = document.createElement('p'); l.textContent = n.max > 1 ? `Level ${lv} / ${n.max}` : lv ? 'Owned' : 'Not owned';
   box.append(h, p, l);
   if (lv < n.max) { const c = nodeCost(n, lv), cp = document.createElement('p'); cp.className = 'cost'; const inc = incomeRate();
-    cp.textContent = `Cost $${fmt(c)}` + (G.money < c && inc > 0 ? ` · ~${eta((c - G.money) / inc)} at current income` : ''); box.append(cp); }
+    cp.textContent = `Cost $${fmt(c)}` + (G.money < c && inc > 0 ? ` · ~${eta((c - G.money) / inc)} at current income` : ''); box.append(cp);
+    const g = gainOf(n), gp = document.createElement('p'); gp.style.color = g > .1 ? '#9dff8a' : g > .02 ? 'var(--ink)' : 'var(--dim)';
+    gp.textContent = n.branch === 'floor' ? 'Opens a richer floor (see coin worth vs weight).' : `≈ +${(g * 100).toFixed(g < .1 ? 1 : 0)}% income right now` + (g < .02 ? ' (not your bottleneck yet)' : ''); box.append(gp); }
 }
+// Rough model of money/s for a set of levels, used to rate upgrades and find the bottleneck
+function model(Lx) {
+  const St = computeStats(Lx), f = Math.min(G.floor, FLOORS.length - 1), w = W(f);
+  const s = pileScale(f), pr = pileDims(f).R * s, walk = Math.max(3, 19 - pr - St.reach);
+  const tWalk = 2 * walk / (St.speed * St.sprint) + 1.5, cap = Math.max(St.cap, w), pickEff = St.pick + St.magnet * .5;
+  const trip = cap / (tWalk + cap / pickEff);
+  const rate = St.hopperCap ? Math.min(trip, St.dep) : cap / (tWalk + cap / pickEff + cap / St.dep);
+  const vm = St.value * (1 + St.goldChance * 24) * team();
+  const df = lowestDroneFloor();
+  const drones = St.drones && df >= 0 ? St.drones * St.droneRate / W(df) * FLOORS[df].val * vm : 0;
+  const parts = { walk: tWalk, pick: cap / pickEff, dep: cap / St.dep };
+  return { inc: rate / w * FLOORS[f].val * vm + drones, trip: trip / w, dep: St.dep / w, hopper: !!St.hopperCap, parts };
+}
+function gainOf(n) { const lv = G.L[n.id] || 0; if (lv >= n.max) return 0; const a = model(G.L).inc; const b = model({ ...G.L, [n.id]: lv + 1 }).inc; return a > 0 ? (b - a) / a : 0; }
 const eta = s => s < 60 ? Math.ceil(s) + 's' : s < 3600 ? Math.ceil(s / 60) + 'm' : (s / 3600).toFixed(1) + 'h';
 function buy(n, many) {
   let bought = 0;
@@ -843,12 +866,20 @@ function addChat(name, color, m) {
   d.append(document.createTextNode(m)); $('chatlog').append(d); while ($('chatlog').children.length > 9) $('chatlog').firstChild.remove();
   setTimeout(() => d.classList.add('old'), 9000);
 }
+let bnT = 0, bnTxt = '';
+function bottleneck() {
+  if (performance.now() - bnT < 1000) return bnTxt; bnT = performance.now();
+  const m = model(G.L); let t;
+  if (m.hopper) t = m.trip > m.dep * 1.05 ? `Limit: <b>deposit</b> (slot ${fmt(m.dep)}/s, you bring ${fmt(m.trip)}/s)` : `Limit: <b>picking/carrying</b> (you bring ${fmt(m.trip)}/s, slot takes ${fmt(m.dep)}/s)`;
+  else { const p = m.parts, k = Object.entries(p).sort((a, b) => b[1] - a[1])[0][0]; t = `Most of each trip: <b>${k === 'walk' ? 'walking' : k === 'pick' ? 'picking' : 'depositing'}</b>`; }
+  return bnTxt = `<span style="grid-column:1/-1;margin-top:4px;color:#9dff8a">${t}</span>`;
+}
 function hud() {
   $('mval').textContent = '$' + fmt(G.money);
   $('minc').textContent = `+$${fmt(incomeRate())}/s` + (players() > 1 ? ` · team bonus ×${team()}` : '');
   const w = W(G.floor), sp = s => fmt(s / w);
-  $('stats').innerHTML = [['Pick', sp(S.pick) + '/s'], ['Deposit', sp(S.dep) + '/s'], ['Carry', fmt(Math.floor(S.cap / w))], ...(S.magnet ? [['Magnet', sp(S.magnet) + '/s']] : []), ...(S.drones ? [['Drones', `${S.drones} × ${fmt(S.droneRate / W(Math.max(0, lowestDroneFloor())))}/s`]] : []), ['Value', '×' + fmt(S.value * (1 + S.goldChance * 24))]]
-    .map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
+  $('stats').innerHTML = [['Pick', sp(S.pick) + '/s'], ['Deposit', sp(S.dep) + '/s'], ['Carry', fmt(Math.floor(S.cap / w))], ...(S.magnet ? [['Magnet', sp(S.magnet) + '/s']] : []), ...(S.drones ? [['Drones', `${S.drones} × ${fmt(S.droneRate / W(Math.max(0, lowestDroneFloor())))}/s`]] : []), ['Value', '×' + fmt(S.value * (1 + S.goldChance * 24))], ['Synergy', '+' + Math.round((S.synergy - 1) * 100) + '% speed']]
+    .map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('') + bottleneck();
   const tot = FLOORS.reduce((a, f, i) => a + viewRem(i), 0);
   $('vrem').textContent = fint(tot); $('vbar').style.width = (100 - tot / TOTAL_COINS * 100) + '%';
   $('flist').innerHTML = FLOORS.map((F, i) => `<span class="${i === G.floor ? 'cur' : ''}">${i + 1}. ${F.name.split('· ')[1]}${i >= openCount() ? ' (locked)' : ''}</span><span class="${i === G.floor ? 'cur' : ''}">${fint(viewRem(i))}</span>`).join('');
