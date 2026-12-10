@@ -305,6 +305,19 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 // If some friends can't connect (strict NAT / CGNAT), add a TURN server here, e.g. from Cloudflare Calls or Metered:
 // { urls: 'turn:YOUR_TURN_HOST:3478', username: 'USER', credential: 'PASS' }
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }];
+// Free TURN relay (Metered Open Relay, 20 GB/month free): fill both to let friends behind strict NAT/CGNAT connect.
+const METERED_APP = ''; // the part before .metered.live
+const METERED_KEY = ''; // API key from dashboard.metered.ca
+async function getIce() {
+  if (!METERED_APP || !METERED_KEY) return { ice: ICE, relay: false };
+  try {
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 6000);
+    const r = await fetch(`https://${METERED_APP}.metered.live/api/v1/turn/credentials?apiKey=${encodeURIComponent(METERED_KEY)}`, { signal: ctl.signal });
+    clearTimeout(to); const list = await r.json();
+    if (Array.isArray(list) && list.length) return { ice: [...ICE, ...list], relay: true };
+  } catch {}
+  return { ice: ICE, relay: false };
+}
 const PREFIX = 'mcvault-v1-';
 const PROTO = 1;
 const ROOM = 22, PILE_Z = 2, STATION = new THREE.Vector3(0, 0, -17), ELEV = new THREE.Vector3(16.5, 0, 15.5);
@@ -512,13 +525,14 @@ const cleanColor = c => /^#[0-9a-f]{6}$/i.test(c) ? c : '#ffc83d';
 const num = (x, lo, hi) => { x = +x; return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : lo; };
 function myState() { return { name: G.name, color: G.color, p: [+pos.x.toFixed(2), 0, +pos.z.toFixed(2)], ry: +yaw.toFixed(2), f: G.floor, dep: G.deposited, money: G.money }; }
 
-function peerOpts() { return { config: { iceServers: ICE }, debug: 1 }; }
-function hostRoom(pw, tries = 0) {
+function peerOpts() { return { config: { iceServers: NET.ice || ICE }, debug: 1 }; }
+async function hostRoom(pw) { const r = await getIce(); NET.ice = r.ice; NET.relay = r.relay; return hostRoomTry(pw, 0); }
+function hostRoomTry(pw, tries) {
   NET.mode = 'host'; NET.pw = pw; NET.code = code5();
   const peer = NET.peer = new Peer(PREFIX + NET.code, peerOpts());
   return new Promise((res, rej) => {
     peer.on('open', () => res());
-    peer.on('error', e => { if (e.type === 'unavailable-id' && tries < 4) { peer.destroy(); hostRoom(pw, tries + 1).then(res, rej); } else if (!peer.open) rej(e); else toast('Network: ' + e.type); });
+    peer.on('error', e => { if (e.type === 'unavailable-id' && tries < 4) { peer.destroy(); hostRoomTry(pw, tries + 1).then(res, rej); } else if (!peer.open) rej(e); else toast('Network: ' + e.type); });
     peer.on('disconnected', () => { if (!peer.destroyed) peer.reconnect(); });
     peer.on('connection', c => {
       c.on('data', d => onHostData(c, d));
@@ -549,11 +563,12 @@ function broadcast(msg) { for (const c of NET.conns.values()) if (c.open) c.send
 function broadcastChat(name, color, m) { if (!m.trim()) return; broadcast({ t: 'chat', name, color, m }); addChat(name, color, m); }
 function sysChat(m) { if (NET.mode === 'host') broadcast({ t: 'chat', name: '', color: '', m }); addChat('', '', m); }
 
-function joinRoom(code, pw) {
+async function joinRoom(code, pw) { const r = await getIce(); NET.ice = r.ice; NET.relay = r.relay; return joinRoomTry(code, pw); }
+function joinRoomTry(code, pw) {
   NET.mode = 'client'; NET.code = code;
   const peer = NET.peer = new Peer(peerOpts());
   return new Promise((res, rej) => {
-    const to = setTimeout(() => rej(new Error('Timed out. Check the code, or the host may need a TURN server (see README).')), 15000);
+    const to = setTimeout(() => rej(new Error(NET.relay ? 'Timed out. Check the code and that the host is still in the game.' : 'Timed out reaching the host. This is usually a router/NAT issue: the game needs a TURN relay key set up.')), 25000);
     peer.on('error', e => { clearTimeout(to); if (e.type === 'peer-unavailable') rej(new Error('No room with that code is open right now.')); else rej(e); });
     peer.on('open', () => {
       const c = NET.host = peer.connect(PREFIX + code, { reliable: true });
@@ -868,7 +883,8 @@ function start() {
     const p = document.createElement('p'); p.style.color = 'var(--dim)'; p.textContent = 'Room code — friends pick Join and type it (or open your invite link).' + (NET.pw ? ' Password is on.' : '');
     const b = document.createElement('button'); b.className = 'btn ghost'; b.textContent = 'Copy invite link';
     b.onclick = () => { const url = location.href.split('#')[0] + '#' + NET.code; navigator.clipboard?.writeText(url).then(() => b.textContent = 'Copied!', () => b.textContent = url); };
-    pr.append(c, p, b);
+    const rl = document.createElement('p'); rl.style.cssText = 'color:var(--dim);font-size:13px'; rl.textContent = NET.relay ? 'Relay: on (friends behind strict routers can join)' : 'Relay: off (some friends may time out)';
+    pr.append(c, p, b, rl);
     addChat('', '', `Vault open. Room code ${NET.code}`);
   }
   $('pause').classList.remove('hidden'); $('bresume').textContent = 'Click to play';
