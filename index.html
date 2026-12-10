@@ -265,8 +265,8 @@ const NODE_ROWS = [
   // Floors (north-west)
   ['f2', 'Keycard: Floor 2', 'Unlocks the Silver Gallery. Coins there are worth 6 but weigh 3×. Opens for free once every floor above it is empty.', -1, -1, ['hands'], 1, 25e3, 1, 'floor'],
   ['f3', 'Keycard: Floor 3', 'Unlocks the Gold Reserve. Coins there are worth 30 but weigh 10×. Opens for free once every floor above it is empty.', -2, -2, ['f2'], 1, 400e3, 1, 'floor'],
-  ['f4', 'Keycard: Floor 4', 'Unlocks the Emerald Deep. Coins there are worth 150 but weigh 30×. Opens for free once every floor above it is empty.', -3, -3, ['f3'], 1, 8e6, 1, 'floor'],
-  ['f5', 'Keycard: Floor 5', 'Unlocks the Obsidian Core. Coins there are worth 800 but weigh 90×. Opens for free once every floor above it is empty.', -4, -4, ['f4'], 1, 100e6, 1, 'floor'],
+  ['f4', 'Keycard: Floor 4', 'Unlocks the Emerald Deep. Coins there are worth 150 but weigh 30×. Opens for free once every floor above it is empty.', -3, -3, ['f3'], 1, 5e6, 1, 'floor'],
+  ['f5', 'Keycard: Floor 5', 'Unlocks the Obsidian Core. Coins there are worth 800 but weigh 90×. Opens for free once every floor above it is empty.', -4, -4, ['f4'], 1, 60e6, 1, 'floor'],
 ];
 const NODES = NODE_ROWS.map(r => ({ id: r[0], name: r[1], desc: r[2], x: r[3], y: r[4], req: r[5], max: r[6], cost: r[7], g: r[8], branch: r[9] }));
 const NODE = Object.fromEntries(NODES.map(n => [n.id, n]));
@@ -330,7 +330,7 @@ async function getIce() {
 }
 const PREFIX = 'mcvault-v1-';
 const PROTO = 1;
-const BUILD = 'ce50d8e';
+const BUILD = '3c5b6b7';
 const ROOM = 22, PILE_Z = 2, STATION = new THREE.Vector3(0, 0, -17), ELEV = new THREE.Vector3(16.5, 0, 15.5);
 
 const $ = id => document.getElementById(id);
