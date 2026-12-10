@@ -270,8 +270,9 @@ const NODE_ROWS = [
 ];
 const NODES = NODE_ROWS.map(r => ({ id: r[0], name: r[1], desc: r[2], x: r[3], y: r[4], req: r[5], max: r[6], cost: r[7], g: r[8], branch: r[9] }));
 const NODE = Object.fromEntries(NODES.map(n => [n.id, n]));
-const SYNERGY = 0.01; const DEP_BASE = 12; const COST_K = 0.45; // +1% picking, deposit and drone speed per upgrade level owned
-function nodeCost(n, lvl) { const k = n.branch === 'floor' || n.cost < 1 ? 1 : Math.max(1, Math.pow(n.cost / 2000, COST_K)); return Math.ceil(n.cost * k * Math.pow(n.g, lvl)); }
+const SYNERGY = 0.01; const DEP_BASE = 5; const COST_K = 4; // +1% picking, deposit and drone speed per upgrade level owned
+// price markup: 1x for cheap early items, ramping up to COST_K x for expensive ones
+function nodeCost(n, lvl) { const k = n.cost < 1 || n.branch === 'floor' ? 1 : Math.min(COST_K, Math.max(1, Math.pow(n.cost / 2000, .3))); return Math.ceil(n.cost * k * Math.pow(n.g, lvl)); }
 function nodeVisible(n, L) { return n.req.every(r => (L[r] || 0) > 0); }
 
 function computeStats(L) {
@@ -330,7 +331,7 @@ async function getIce() {
 }
 const PREFIX = 'mcvault-v1-';
 const PROTO = 1;
-const BUILD = '3c5b6b7';
+const BUILD = 'ba8985a';
 const ROOM = 22, PILE_Z = 2, STATION = new THREE.Vector3(0, 0, -17), ELEV = new THREE.Vector3(16.5, 0, 15.5);
 
 const $ = id => document.getElementById(id);
