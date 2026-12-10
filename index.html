@@ -42,6 +42,7 @@ input.t:focus{outline:2px solid var(--gold);outline-offset:1px}
 .hud-box{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
 #money{left:16px;top:16px;min-width:230px}
 #money .big{font-size:34px;line-height:1;color:var(--gold)}
+#money{overflow:visible}.pop{position:absolute;left:150px;top:14px;color:#9dff8a;font:700 18px 'Chakra Petch';pointer-events:none;animation:pop .9s ease-out forwards}@keyframes pop{to{opacity:0;transform:translateY(-26px)}}
 #money .inc{color:var(--dim);font-size:13px;margin-top:3px}
 #stats{display:grid;grid-template-columns:auto auto;gap:1px 12px;font-size:12px;color:var(--dim);margin-top:8px}
 #stats b{color:var(--ink);font-weight:600;text-align:right}
@@ -258,10 +259,10 @@ const NODE_ROWS = [
   ['swarm', 'Swarm AI', 'Drone speed ×5.', -4, 2, ['dronemk2'], 1, 2e9, 1, 'mach'],
 
   // Floors (north-west)
-  ['f2', 'Keycard: Floor 2', 'Unlocks the Silver Gallery. Coins there are worth 6 but weigh 3×.', -1, -1, ['hands'], 1, 25e3, 1, 'floor'],
-  ['f3', 'Keycard: Floor 3', 'Unlocks the Gold Reserve. Coins there are worth 30 but weigh 8×.', -2, -2, ['f2'], 1, 600e3, 1, 'floor'],
-  ['f4', 'Keycard: Floor 4', 'Unlocks the Emerald Deep. Coins there are worth 150 but weigh 20×.', -3, -3, ['f3'], 1, 15e6, 1, 'floor'],
-  ['f5', 'Keycard: Floor 5', 'Unlocks the Obsidian Core. Coins there are worth 800 but weigh 50×.', -4, -4, ['f4'], 1, 300e6, 1, 'floor'],
+  ['f2', 'Keycard: Floor 2', 'Unlocks the Silver Gallery. Coins there are worth 6 but weigh 3×. Opens for free once every floor above it is empty.', -1, -1, ['hands'], 1, 25e3, 1, 'floor'],
+  ['f3', 'Keycard: Floor 3', 'Unlocks the Gold Reserve. Coins there are worth 30 but weigh 8×. Opens for free once every floor above it is empty.', -2, -2, ['f2'], 1, 400e3, 1, 'floor'],
+  ['f4', 'Keycard: Floor 4', 'Unlocks the Emerald Deep. Coins there are worth 150 but weigh 20×. Opens for free once every floor above it is empty.', -3, -3, ['f3'], 1, 15e6, 1, 'floor'],
+  ['f5', 'Keycard: Floor 5', 'Unlocks the Obsidian Core. Coins there are worth 800 but weigh 50×. Opens for free once every floor above it is empty.', -4, -4, ['f4'], 1, 300e6, 1, 'floor'],
 ];
 const NODES = NODE_ROWS.map(r => ({ id: r[0], name: r[1], desc: r[2], x: r[3], y: r[4], req: r[5], max: r[6], cost: r[7], g: r[8], branch: r[9] }));
 const NODE = Object.fromEntries(NODES.map(n => [n.id, n]));
@@ -599,15 +600,18 @@ function leaveRoom() {
 // ======== ECONOMY ========
 let pickAcc = 0, magAcc = 0, depAcc = 0, hopAcc = 0, droneAcc = 0;
 const earnRing = new Array(10).fill(0); let earnIdx = 0, earnNow = 0;
-function team() { return Math.max(1, NET.team); }
+function players() { return Math.max(1, NET.team); }
+function team() { return 1 + (players() - 1) * 0.5; }
 function bank(f, n) {
   if (n <= 0) return;
   let gold = 0; const ch = S.goldChance;
   if (ch > 0) { if (n < 40) { for (let k = 0; k < n; k++) if (Math.random() < ch) gold++; } else gold = Math.floor(n * ch + Math.random()); }
   const gain = (n + gold * 24) * FLOORS[f].val * S.value * team();
-  G.money += gain; G.earned += gain; G.deposited += n; earnNow += gain; noteDeposit(n);
+  G.money += gain; G.earned += gain; G.deposited += n; earnNow += gain; popAcc += gain; noteDeposit(n);
   if (gold && n < 40) toast('Golden coin! ×25');
 }
+let popAcc = 0, popT = 0;
+function moneyPop(dt) { popT += dt; if (popT < .45 || popAcc <= 0) return; popT = 0; const p = document.createElement('div'); p.className = 'pop'; p.textContent = '+$' + fmt(popAcc); popAcc = 0; $('money').append(p); setTimeout(() => p.remove(), 900); }
 // remove up to `budget` weight units of coins from arr (most valuable first); returns {spent, moved:[per floor]}
 function drain(arr, budget) {
   const moved = [0, 0, 0, 0, 0]; let spent = 0;
@@ -617,7 +621,8 @@ function drain(arr, budget) {
   }
   return { spent, moved };
 }
-function lowestDroneFloor() { for (let f = 0; f < S.floors; f++) if (viewRem(f) > 0) return f; return -1; }
+function openCount() { let k = S.floors; while (k < FLOORS.length && FLOORS.slice(0, k).every((_, i) => viewRem(i) <= 0)) k++; return k; }
+function lowestDroneFloor() { const oc = openCount(); for (let f = 0; f < oc; f++) if (viewRem(f) > 0) return f; return -1; }
 function econTick(dt) {
   // hopper drains on its own
   if (S.hopperCap && count(G.hopper)) {
@@ -665,19 +670,21 @@ function interact(dt) {
         depAcc += S.dep * dt; const r = drain(G.pocket, depAcc); depAcc -= r.spent;
         r.moved.forEach((k, f) => { if (k) { bank(f, k); clink(); spawnFly(handPos(_a), _b.set((Math.random() - .5) * .6, 1.5, STATION.z + .5), f, .5, .22); } });
         if (!count(G.pocket)) depAcc = 0;
+        else { const hw = G.pocket.reduce((m, c, i) => c ? Math.max(m, W(i)) : m, 1); if (hw > 1 && S.dep < hw * 2) prompt = `Feeding a heavy coin… ${Math.min(99, Math.floor(depAcc / hw * 100))}%`; }
       } else depAcc = Math.min(depAcc, 1);
     }
   } else if (n === 'pile') {
-    const full = S.cap - weight(G.pocket) < W(G.floor);
+    const full = count(G.pocket) > 0 && S.cap - weight(G.pocket) < W(G.floor);
     prompt = full ? 'Pocket full — carry it to the DEPOSIT' : 'Hold E / Click — Pick coins';
     if (act && !full) pickAcc += S.pick * dt; else pickAcc = Math.min(pickAcc, W(G.floor));
+    if (act && !full && W(G.floor) > 1) prompt = `Picking a heavy coin… ${Math.min(99, Math.floor((pickAcc + magAcc) / W(G.floor) * 100))}%`;
   } else if (n === 'empty') prompt = 'This floor is empty — ride the elevator';
   // magnet
   const d = Math.hypot(pos.x, pos.z - PILE_Z);
   if (S.magnet && viewRem(G.floor) > 0 && d - curPile() < S.magRange) magAcc += S.magnet * dt; else magAcc = 0;
   const tot = pickAcc + magAcc;
   if (tot >= W(G.floor)) {
-    const free = Math.floor((S.cap - weight(G.pocket)) / W(G.floor));
+    const free = count(G.pocket) ? Math.floor((S.cap - weight(G.pocket)) / W(G.floor)) : Math.max(1, Math.floor(S.cap / W(G.floor)));
     const k = Math.min(free, viewRem(G.floor), Math.floor(tot / W(G.floor)));
     if (k > 0) {
       G.pocket[G.floor] += k; take(G.floor, k);
@@ -688,6 +695,8 @@ function interact(dt) {
   $('prompt').textContent = prompt;
 }
 
+let lastOpen = 0;
+function openWatch() { const oc = openCount(); if (lastOpen && oc > lastOpen && oc > S.floors) { toast(`${FLOORS[oc - 1].name} opened — the floors above are empty`); chime(); } lastOpen = oc; }
 // ======== FLOORS / ELEVATOR ========
 function setFloor(f) {
   if (!floorsBuilt[f]) buildFloor(f);
@@ -699,7 +708,7 @@ function openFloors() {
   const box = $('flbtns'); box.textContent = '';
   FLOORS.forEach((F, i) => {
     const b = document.createElement('button'); b.className = 'btn fb' + (i === G.floor ? ' ghost' : '');
-    const ok = i < S.floors; b.disabled = !ok || i === G.floor;
+    const ok = i < openCount(); b.disabled = !ok || i === G.floor;
     const a = document.createElement('span'); a.textContent = `${i + 1}. ${F.name.split('· ')[1]}`;
     const c = document.createElement('span'); c.textContent = ok ? (i === G.floor ? 'You are here' : fint(viewRem(i)) + ' left') : 'Keycard needed';
     b.append(a, c); b.onclick = () => ride(i); box.append(b);
@@ -710,7 +719,7 @@ function ride(i) {
   closeOverlay(); $('fade').style.opacity = 1;
   setTimeout(() => { setFloor(i); pos.set(ELEV.x - 1, 0, ELEV.z - 1); yaw = Math.PI * .8; $('fade').style.opacity = 0; chime(); toast(FLOORS[i].name); }, 280);
 }
-addEventListener('keydown', e => { if (!$('floors').classList.contains('hidden') && /^Digit[1-5]$/.test(e.code)) { const i = +e.code[5] - 1; if (i < S.floors && i !== G.floor) ride(i); } });
+addEventListener('keydown', e => { if (!$('floors').classList.contains('hidden') && /^Digit[1-5]$/.test(e.code)) { const i = +e.code[5] - 1; if (i < openCount() && i !== G.floor) ride(i); } });
 
 // ======== SKILL TREE UI ========
 const BR = { core: ['#ffc83d', 'Core'], cap: ['#e6a14a', 'Carry'], pick: ['#ffd24d', 'Picking'], dep: ['#4bb3ff', 'Deposit'], move: ['#7ddc6b', 'Movement'], val: ['#ff7ab6', 'Value'], mach: ['#b48cff', 'Machines'], floor: ['#5ff0e0', 'Floors'] };
@@ -776,13 +785,13 @@ function addChat(name, color, m) {
 }
 function hud() {
   $('mval').textContent = '$' + fmt(G.money);
-  $('minc').textContent = `+$${fmt(incomeRate())}/s` + (team() > 1 ? ` · team bonus ×${team()}` : '');
+  $('minc').textContent = `+$${fmt(incomeRate())}/s` + (players() > 1 ? ` · team bonus ×${team()}` : '');
   const w = W(G.floor), sp = s => fmt(s / w);
   $('stats').innerHTML = [['Pick', sp(S.pick) + '/s'], ['Deposit', sp(S.dep) + '/s'], ['Carry', fmt(Math.floor(S.cap / w))], ...(S.magnet ? [['Magnet', sp(S.magnet) + '/s']] : []), ...(S.drones ? [['Drones', `${S.drones} × ${fmt(S.droneRate / W(Math.max(0, lowestDroneFloor())))}/s`]] : []), ['Value', '×' + fmt(S.value * (1 + S.goldChance * 24))]]
     .map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
   const tot = FLOORS.reduce((a, f, i) => a + viewRem(i), 0);
   $('vrem').textContent = fint(tot); $('vbar').style.width = (100 - tot / TOTAL_COINS * 100) + '%';
-  $('flist').innerHTML = FLOORS.map((F, i) => `<span class="${i === G.floor ? 'cur' : ''}">${i + 1}. ${F.name.split('· ')[1]}${i >= S.floors ? ' (locked)' : ''}</span><span class="${i === G.floor ? 'cur' : ''}">${fint(viewRem(i))}</span>`).join('');
+  $('flist').innerHTML = FLOORS.map((F, i) => `<span class="${i === G.floor ? 'cur' : ''}">${i + 1}. ${F.name.split('· ')[1]}${i >= openCount() ? ' (locked)' : ''}</span><span class="${i === G.floor ? 'cur' : ''}">${fint(viewRem(i))}</span>`).join('');
   const pl = $('plist'); pl.textContent = '';
   if (NET.mode !== 'solo') {
     const rows = [{ name: G.name + ' (you)', color: G.color, dep: G.deposited, f: G.floor }, ...Object.values(NET.players)];
@@ -792,7 +801,7 @@ function hud() {
   const pw = weight(G.pocket); $('ptxt').textContent = `${fint(count(G.pocket))} coins · ${fmt(pw)} / ${fmt(S.cap)} weight`; $('pbar').style.width = Math.min(100, pw / S.cap * 100) + '%';
   $('hopwrap').classList.toggle('hidden', !S.hopperCap);
   if (S.hopperCap) { const hw = weight(G.hopper); $('htxt').textContent = `${fint(count(G.hopper))} coins · ${fmt(hw)} / ${fmt(S.hopperCap)}`; $('hbar').style.width = Math.min(100, hw / S.hopperCap * 100) + '%'; }
-  $('room').textContent = NET.mode === 'solo' ? 'Offline' : `Room ${NET.code} · ${team()} player${team() > 1 ? 's' : ''}`;
+  $('room').textContent = NET.mode === 'solo' ? 'Offline' : `Room ${NET.code} · ${players()} player${players() > 1 ? 's' : ''}`;
 }
 
 // ======== OVERLAYS / INPUT ========
@@ -851,7 +860,7 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { docum
 function readName() { G.name = cleanName($('mname').value.trim() || 'Player'); }
 function start() {
   $('menu').classList.add('hidden'); $('hud').classList.remove('hidden'); $('chat').classList.toggle('hidden', NET.mode === 'solo');
-  playing = true; won = false; S = computeStats(G.L); setFloor(Math.min(G.floor, S.floors - 1)); pos.set(6, 0, 10);
+  playing = true; won = false; S = computeStats(G.L); setFloor(Math.min(G.floor, openCount() - 1)); pos.set(6, 0, 10);
   floorsBuilt.forEach((f, i) => f && layoutPile(i, true));
   const pr = $('proom'); pr.textContent = '';
   if (NET.mode === 'host') {
@@ -888,7 +897,7 @@ let last = performance.now(), econLast = performance.now(), secT = 0, saveT = 0;
 setInterval(() => {
   const now = performance.now(), dt = Math.min(120, (now - econLast) / 1000); econLast = now;
   if (!playing) return;
-  econTick(dt); netTick();
+  econTick(dt); netTick(); moneyPop(dt); openWatch();
   secT += dt; if (secT >= 1) { secT = 0; earnRing[earnIdx = (earnIdx + 1) % earnRing.length] = earnNow; earnNow = 0; }
   saveT += dt; if (saveT > 5) { saveT = 0; saveNow(); }
   if (!won && FLOORS.every((f, i) => viewRem(i) <= 0) && !count(G.pocket) && !count(G.hopper)) {
