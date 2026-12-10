@@ -173,6 +173,7 @@ input.t:focus{outline:2px solid var(--gold);outline-offset:1px}
     </div>
     <div class="row"><button class="btn" id="bresume">Click to play</button></div>
     <div class="row"><button class="btn ghost" id="bleave">Leave to menu</button></div>
+    <div style="color:var(--dim);font-size:12px;margin-top:8px">Version <span id="bver"></span></div>
   </div>
 </div>
 
@@ -330,6 +331,7 @@ async function getIce() {
 }
 const PREFIX = 'mcvault-v1-';
 const PROTO = 1;
+const BUILD = 'f767cc8';
 const ROOM = 22, PILE_Z = 2, STATION = new THREE.Vector3(0, 0, -17), ELEV = new THREE.Vector3(16.5, 0, 15.5);
 
 const $ = id => document.getElementById(id);
@@ -572,7 +574,7 @@ function hostRoomTry(pw, tries) {
 function onHostData(c, d) {
   if (!d || typeof d !== 'object') return;
   if (d.t === 'hello') {
-    if (d.proto !== PROTO) { c.send({ t: 'deny', why: 'Different game version — both refresh the page.' }); setTimeout(() => c.close(), 300); return; }
+    if (d.proto !== PROTO || d.build !== BUILD) { c.send({ t: 'deny', why: 'You and the host are on different versions of the game. Both press Ctrl+Shift+R (hard refresh), then join again.' }); setTimeout(() => c.close(), 300); return; }
     if (NET.pw && d.pw !== NET.pw) { c.send({ t: 'deny', why: 'Wrong password.' }); setTimeout(() => c.close(), 300); return; }
     if (NET.conns.size >= 15) { c.send({ t: 'deny', why: 'Room is full.' }); setTimeout(() => c.close(), 300); return; }
     NET.conns.set(c.peer, c);
@@ -602,7 +604,7 @@ function joinRoomTry(code, pw) {
     peer.on('error', e => { clearTimeout(to); if (e.type === 'peer-unavailable') rej(new Error('No room with that code is open right now.')); else rej(e); });
     peer.on('open', () => {
       const c = NET.host = peer.connect(PREFIX + code, { reliable: true });
-      c.on('open', () => c.send({ t: 'hello', proto: PROTO, pw, name: G.name, color: G.color }));
+      c.on('open', () => c.send({ t: 'hello', proto: PROTO, build: BUILD, pw, name: G.name, color: G.color }));
       c.on('data', d => {
         if (!d || typeof d !== 'object') return;
         if (d.t === 'welcome') { clearTimeout(to); NET.id = d.id; applyVault(d.V); res(); }
@@ -891,7 +893,7 @@ function hud() {
   }
   const pw = weight(G.pocket); $('ptxt').textContent = `${fint(count(G.pocket))} coins · ${fmt(pw)} / ${fmt(S.cap)} weight`; $('pbar').style.width = Math.min(100, pw / S.cap * 100) + '%';
   $('hopwrap').classList.toggle('hidden', !S.hopperCap);
-  if (S.hopperCap) { const hw = weight(G.hopper); $('hbar').style.background = hw >= S.hopperCap * .98 ? 'linear-gradient(90deg,#ff6b4a,#ffb04a)' : ''; $('htxt').textContent = `${fint(count(G.hopper))} coins · ${fmt(hw)} / ${fmt(S.hopperCap)}`; $('hbar').style.width = Math.min(100, hw / S.hopperCap * 100) + '%'; $('hlbl').textContent = hw >= S.hopperCap * .98 ? 'Hopper FULL — upgrade Deposit speed' : 'Hopper (draining)'; }
+  if (S.hopperCap) { const hw = weight(G.hopper); $('hbar').style.background = hw >= S.hopperCap * .98 ? 'linear-gradient(90deg,#ff6b4a,#ffb04a)' : ''; $('htxt').textContent = `${fint(count(G.hopper))} coins · ${fmt(hw)} / ${fmt(S.hopperCap)}`; $('hbar').style.width = Math.min(100, hw / S.hopperCap * 100) + '%'; const hc = count(G.hopper), cps = hc ? S.dep / (hw / hc) : S.dep / W(G.floor); $('hlbl').textContent = (hw >= S.hopperCap * .98 ? 'Hopper FULL — upgrade Deposit speed' : 'Hopper') + ` · draining ${fmt(cps)} coins/s`; }
   $('room').textContent = (NET.mode === 'solo' ? 'Offline' : `Room ${NET.code} · ${players()} player${players() > 1 ? 's' : ''}`) + ` · ${fps} fps` + (NET.mode === 'client' && NET.rtt ? ` · ${NET.rtt} ms${NET.link ? ' ' + NET.link : ''}` : '');
 }
 
@@ -1076,6 +1078,7 @@ function frame(now) {
   for (const c of fly) { if (c.t >= 1) continue; c.t = Math.min(1, c.t + dt / c.d); const t = c.t; c.m.position.lerpVectors(c.a, c.b, t); c.m.position.y += Math.sin(t * Math.PI) * c.h; c.m.rotation.x += dt * 12; c.m.rotation.z += dt * 7; if (t >= 1) c.m.visible = false; }
   renderer.render(scene, camera);
 }
+$('bver').textContent = BUILD;
 buildTree(); placeTree(); showMenu(); requestAnimationFrame(frame);
 </script>
 </body>
